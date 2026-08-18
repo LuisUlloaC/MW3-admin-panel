@@ -1,0 +1,42 @@
+{
+  "comment": "Nombre comercial y miniatura de cada mapa. Es solo cosmetico: un mapa que no aparezca aqui se muestra con su nombre interno y una tarjeta sin imagen. Puedes corregir cualquier nombre sin recompilar nada. 'thumb' es un archivo dentro de la carpeta mapimages del juego.",
+
+  "maps": {
+    "mp_alpha":         { "name": "Lockdown",     "thumb": "lockdown.gif" },
+    "mp_bootleg":       { "name": "Bootleg",      "thumb": "bootleg.gif" },
+    "mp_bravo":         { "name": "Mission",      "thumb": "mission.gif" },
+    "mp_carbon":        { "name": "Carbon",       "thumb": "carbon.gif" },
+    "mp_dome":          { "name": "Dome",         "thumb": "dome.gif" },
+    "mp_exchange":      { "name": "Downturn",     "thumb": "downturn.gif" },
+    "mp_hardhat":       { "name": "Hardhat",      "thumb": "hardhat.gif" },
+    "mp_interchange":   { "name": "Interchange",  "thumb": "interchange.gif" },
+    "mp_lambeth":       { "name": "Fallen",       "thumb": "fallen.gif" },
+    "mp_mogadishu":     { "name": "Bakaara",      "thumb": "bakaara.gif" },
+    "mp_paris":         { "name": "Resistance",   "thumb": "resistance.gif" },
+    "mp_plaza2":        { "name": "Arkaden",      "thumb": "arkaden.gif" },
+    "mp_radar":         { "name": "Outpost",      "thumb": "outpost.gif" },
+    "mp_seatown":       { "name": "Seatown",      "thumb": "seatown.gif" },
+    "mp_underground":   { "name": "Underground",  "thumb": "underground.gif" },
+    "mp_village":       { "name": "Village",      "thumb": "village.gif" },
+
+    "mp_terminal_cls":  { "name": "Terminal",     "thumb": "" },
+    "mp_park":          { "name": "Liberation",   "thumb": "" },
+    "mp_italy":         { "name": "Piazza",       "thumb": "italy.gif" },
+    "mp_overwatch":     { "name": "Overwatch",    "thumb": "" },
+    "mp_morningwood":   { "name": "Black Box",    "thumb": "" },
+    "mp_qadeem":        { "name": "Oasis",        "thumb": "" },
+    "mp_meteora":       { "name": "Sanctuary",    "thumb": "" },
+    "mp_nola":          { "name": "Parish",       "thumb": "" },
+    "mp_cement":        { "name": "Foundation",   "thumb": "" },
+    "mp_roughneck":     { "name": "Off Shore",    "thumb": "" },
+    "mp_shipbreaker":   { "name": "Decommission", "thumb": "" },
+
+    "mp_aground_ss":    { "name": "Aground",      "thumb": "aground_ss.gif" },
+    "mp_burn_ss":       { "name": "U-Turn",       "thumb": "" },
+    "mp_courtyard_ss":  { "name": "Erosion",      "thumb": "courtyard_ss.gif" },
+    "mp_crosswalk_ss":  { "name": "Intersection", "thumb": "" },
+    "mp_hillside_ss":   { "name": "Getaway",      "thumb": "" },
+    "mp_restrepo_ss":   { "name": "Lookout",      "thumb": "" },
+    "mp_six_ss":        { "name": "Vortex",       "thumb": "" }
+  }
+}

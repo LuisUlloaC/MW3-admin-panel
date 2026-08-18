@@ -1,0 +1,141 @@
+using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+
+namespace Mw3AdminPanel.Core
+{
+    public class NetAdapter
+    {
+        public string Name;
+        public string Ip;
+        public bool SuitableForLan;
+        public bool Virtual;
+        public string Note;
+
+        public override string ToString()
+        {
+            string s = Ip + "   " + Name;
+            if (!SuitableForLan) s += "   [" + Note + "]";
+            else if (Virtual) s += "   (virtual)";
+            return s;
+        }
+    }
+
+    public static class NetworkInfo
+    {
+        static readonly string[] VirtualHints =
+        {
+            "vpn", "tap", "tun", "openvpn", "wireguard", "hamachi",
+            "radmin", "zerotier", "virtualbox", "vmware", "hyper-v", "loopback"
+        };
+
+        /// <summary>
+        /// Interfaces IPv4 de la maquina.
+        ///
+        /// Los adaptadores virtuales (Hamachi, Radmin, ZeroTier...) se anotan
+        /// pero se consideran aptos a proposito: son la via habitual para jugar
+        /// "en LAN" entre casas distintas.
+        /// </summary>
+        public static List<NetAdapter> List()
+        {
+            var result = new List<NetAdapter>();
+
+            foreach (NetworkInterface ni in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                bool up = ni.OperationalStatus == OperationalStatus.Up;
+                bool isLoopback = ni.NetworkInterfaceType == NetworkInterfaceType.Loopback;
+                string haystack = (ni.Name + " " + ni.Description).ToLowerInvariant();
+
+                bool isVirtual = false;
+                foreach (string hint in VirtualHints)
+                {
+                    if (!haystack.Contains(hint)) continue;
+                    isVirtual = true;
+                    break;
+                }
+
+                foreach (UnicastIPAddressInformation ua in ni.GetIPProperties().UnicastAddresses)
+                {
+                    if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
+
+                    string ip = ua.Address.ToString();
+                    var a = new NetAdapter();
+                    a.Name = ni.Name;
+                    a.Ip = ip;
+                    a.Virtual = isVirtual;
+
+                    if (isLoopback || ip.StartsWith("127."))
+                    {
+                        a.SuitableForLan = false;
+                        a.Note = "bucle local, solo esta maquina";
+                    }
+                    else if (ip.StartsWith("169.254."))
+                    {
+                        a.SuitableForLan = false;
+                        a.Note = "sin direccion valida (APIPA)";
+                    }
+                    else if (!up)
+                    {
+                        a.SuitableForLan = false;
+                        a.Note = "adaptador desconectado";
+                    }
+                    else
+                    {
+                        a.SuitableForLan = true;
+                        a.Note = null;
+                    }
+
+                    result.Add(a);
+                }
+            }
+
+            // Primero las utiles, y dentro de esas las fisicas antes que las virtuales.
+            result.Sort((x, y) =>
+            {
+                if (x.SuitableForLan != y.SuitableForLan) return x.SuitableForLan ? -1 : 1;
+                if (x.Virtual != y.Virtual) return x.Virtual ? 1 : -1;
+                return string.Compare(x.Ip, y.Ip, StringComparison.Ordinal);
+            });
+
+            return result;
+        }
+
+        public static NetAdapter BestGuess()
+        {
+            foreach (NetAdapter a in List())
+                if (a.SuitableForLan && !a.Virtual) return a;
+            foreach (NetAdapter a in List())
+                if (a.SuitableForLan) return a;
+            return null;
+        }
+
+        public static bool IsUdpPortFree(int port)
+        {
+            foreach (IPEndPoint ep in IPGlobalProperties.GetIPGlobalProperties().GetActiveUdpListeners())
+                if (ep.Port == port) return false;
+            return true;
+        }
+
+        public static bool IsTcpPortFree(int port)
+        {
+            foreach (IPEndPoint ep in IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners())
+                if (ep.Port == port) return false;
+            return true;
+        }
+
+        public static bool IsPortFree(int port)
+        {
+            return IsUdpPortFree(port) && IsTcpPortFree(port);
+        }
+
+        /// <summary>Primer puerto libre a partir del indicado.</summary>
+        public static int NextFreePort(int start)
+        {
+            for (int p = start; p < start + 50 && p < 65535; p++)
+                if (IsPortFree(p)) return p;
+            return start;
+        }
+    }
+}

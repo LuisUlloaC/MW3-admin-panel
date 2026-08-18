@@ -13,6 +13,10 @@ namespace Mw3AdminPanel.Tests
             TextFileTests.All();
             DsrFileTests.All();
             DsplFileTests.All();
+            GameDataTests.All();
+            ProfileTests.All();
+            ConfigWriterTests.All();
+            NetworkInfoTests.All();
 
             return T.Report();
         }

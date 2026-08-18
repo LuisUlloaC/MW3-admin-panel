@@ -1,0 +1,112 @@
+using System.IO;
+using Mw3AdminPanel.Core;
+
+namespace Mw3AdminPanel.Tests
+{
+    public static class GameDataTests
+    {
+        /// <summary>
+        /// Instalacion sintetica en la carpeta temporal: copia solo dos recetas
+        /// reales y crea unos .ff vacios. Asi las pruebas de escritura nunca
+        /// tocan la instalacion de verdad.
+        /// </summary>
+        public static string MakeFakeGame(string name)
+        {
+            string root = Path.Combine(TestPaths.Temp, name);
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+
+            Directory.CreateDirectory(Path.Combine(root, "admin"));
+            Directory.CreateDirectory(Path.Combine(root, "zone", "spanish"));
+            Directory.CreateDirectory(Path.Combine(root, "mapimages"));
+
+            File.WriteAllText(Path.Combine(root, "iw5mp_server.exe"), "no es un exe de verdad");
+
+            foreach (string recipe in new[] { "TDM_default", "DOM_default", "GG_default" })
+            {
+                File.Copy(Path.Combine(TestPaths.Admin, recipe + ".dsr"),
+                          Path.Combine(root, "admin", recipe + ".dsr"));
+            }
+
+            foreach (string map in new[] { "mp_dome", "mp_carbon", "mp_village" })
+            {
+                File.WriteAllText(Path.Combine(root, "zone", "spanish", map + ".ff"), "");
+                File.WriteAllText(Path.Combine(root, "zone", "spanish", map + "_load.ff"), "");
+            }
+
+            return root;
+        }
+
+        public static void All()
+        {
+            T.Section("GameData -- descubrimiento");
+
+            T.Run("detecta los 34 mapas y las 19 recetas de la instalacion real", () =>
+            {
+                TestPaths.RequireGame();
+                GameData g = GameData.Load(TestPaths.GameRoot);
+                T.Eq(34, g.Maps.Count, "numero de mapas");
+                T.Eq(19, g.Modes.Count, "numero de recetas");
+            });
+
+            T.Run("excluye los archivos _load.ff", () =>
+            {
+                TestPaths.RequireGame();
+                GameData g = GameData.Load(MakeFakeGame("game_load"));
+                T.Eq(3, g.Maps.Count, "numero de mapas");
+                foreach (MapInfo m in g.Maps)
+                    T.False(m.Id.EndsWith("_load"), "el mapa " + m.Id + " no es un _load");
+            });
+
+            T.Run("traduce los nombres internos a nombres comerciales", () =>
+            {
+                TestPaths.RequireGame();
+                GameData g = GameData.Load(TestPaths.GameRoot);
+                T.Eq("Dome", g.FindMap("mp_dome").DisplayName, "mp_dome");
+                T.Eq("Arkaden", g.FindMap("mp_plaza2").DisplayName, "mp_plaza2");
+                T.Eq("Bakaara", g.FindMap("mp_mogadishu").DisplayName, "mp_mogadishu");
+            });
+
+            T.Run("un mapa sin entrada en maps.json conserva su nombre interno", () =>
+            {
+                TestPaths.RequireGame();
+                string root = MakeFakeGame("game_desconocido");
+                File.WriteAllText(Path.Combine(root, "zone", "spanish", "mp_inventado.ff"), "");
+                GameData g = GameData.Load(root);
+                MapInfo m = g.FindMap("mp_inventado");
+                T.True(m != null, "el mapa aparece igualmente");
+                T.Eq("mp_inventado", m.DisplayName, "nombre mostrado");
+            });
+
+            T.Run("encuentra las miniaturas que existen", () =>
+            {
+                TestPaths.RequireGame();
+                GameData g = GameData.Load(TestPaths.GameRoot);
+                T.True(g.FindMap("mp_dome").ThumbnailPath != null, "mp_dome tiene miniatura");
+                T.True(g.FindMap("mp_terminal_cls").ThumbnailPath == null,
+                       "mp_terminal_cls no tiene miniatura y no falla");
+            });
+
+            T.Run("nombra los modos por su gametype", () =>
+            {
+                TestPaths.RequireGame();
+                GameData g = GameData.Load(TestPaths.GameRoot);
+                T.Eq("Duelo por equipos", g.FindMode("TDM_default").DisplayName, "TDM_default");
+                T.Eq("Guerra de armas", g.FindMode("GG_default").DisplayName, "GG_default");
+            });
+
+            T.Run("distingue las variantes de un mismo modo", () =>
+            {
+                TestPaths.RequireGame();
+                GameData g = GameData.Load(TestPaths.GameRoot);
+                T.Eq("Todos contra todos", g.FindMode("FFA_default").DisplayName, "FFA_default");
+                T.Eq("Todos contra todos (FFA_sniper)", g.FindMode("FFA_sniper").DisplayName, "FFA_sniper");
+            });
+
+            T.Run("rechaza una carpeta que no es MW3", () =>
+            {
+                T.False(GameData.LooksLikeGameRoot(TestPaths.Temp), "la carpeta temporal no es MW3");
+                T.Throws(() => GameData.Load(TestPaths.Temp), "Load sobre una carpeta cualquiera");
+            });
+        }
+    }
+}
