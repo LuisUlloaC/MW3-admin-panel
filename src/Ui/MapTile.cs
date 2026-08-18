@@ -1,0 +1,165 @@
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+using Mw3AdminPanel.Core;
+
+namespace Mw3AdminPanel.Ui
+{
+    /// <summary>Tarjeta de mapa con miniatura y estado de seleccion.</summary>
+    public class MapTile : Control
+    {
+        public readonly MapInfo Map;
+        Image _thumb;
+        bool _selected;
+        bool _hover;
+
+        public event Action<MapTile> Toggled;
+
+        public bool Selected
+        {
+            get { return _selected; }
+            set { _selected = value; Invalidate(); }
+        }
+
+        public MapTile(MapInfo map)
+        {
+            Map = map;
+            Size = new Size(156, 116);
+            Margin = new Padding(5);
+            Cursor = Cursors.Hand;
+            DoubleBuffered = true;
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+
+            if (!string.IsNullOrEmpty(map.ThumbnailPath))
+            {
+                try { _thumb = Image.FromFile(map.ThumbnailPath); }
+                catch { _thumb = null; }
+            }
+
+            MouseEnter += (s, e) => { _hover = true; Invalidate(); };
+            MouseLeave += (s, e) => { _hover = false; Invalidate(); };
+            Click += (s, e) =>
+            {
+                Selected = !Selected;
+                Action<MapTile> h = Toggled;
+                if (h != null) h(this);
+            };
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            var full = new Rectangle(0, 0, Width - 1, Height - 1);
+            var imageArea = new Rectangle(1, 1, Width - 3, Height - 26);
+
+            using (var bg = new SolidBrush(_selected ? Theme.PanelHi : Theme.Panel))
+                g.FillRectangle(bg, full);
+
+            if (_thumb != null)
+            {
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                g.DrawImage(_thumb, imageArea);
+                if (!_selected)
+                {
+                    using (var veil = new SolidBrush(Color.FromArgb(110, 12, 12, 14)))
+                        g.FillRectangle(veil, imageArea);
+                }
+            }
+            else
+            {
+                using (var bg = new SolidBrush(Color.FromArgb(38, 40, 45)))
+                    g.FillRectangle(bg, imageArea);
+                var fmt = new StringFormat
+                {
+                    Alignment = StringAlignment.Center,
+                    LineAlignment = StringAlignment.Center
+                };
+                using (var fg = new SolidBrush(Color.FromArgb(80, 84, 92)))
+                    g.DrawString("sin imagen", Theme.Base, fg, imageArea, fmt);
+            }
+
+            // franja del nombre
+            var strip = new Rectangle(1, Height - 25, Width - 3, 24);
+            using (var bg = new SolidBrush(_selected ? Theme.Accent : Color.FromArgb(24, 25, 29)))
+                g.FillRectangle(bg, strip);
+
+            var nameFmt = new StringFormat
+            {
+                Alignment = StringAlignment.Center,
+                LineAlignment = StringAlignment.Center,
+                Trimming = StringTrimming.EllipsisCharacter,
+                FormatFlags = StringFormatFlags.NoWrap
+            };
+            using (var fg = new SolidBrush(_selected ? Color.FromArgb(24, 20, 10) : Theme.Fg))
+                g.DrawString(Map.DisplayName, _selected ? Theme.Bold : Theme.Base, fg, strip, nameFmt);
+
+            Color border = _selected ? Theme.Accent : (_hover ? Theme.Line : Color.FromArgb(40, 42, 48));
+            using (var pen = new Pen(border, _selected ? 2f : 1f))
+                g.DrawRectangle(pen, full);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && _thumb != null) { _thumb.Dispose(); _thumb = null; }
+            base.Dispose(disposing);
+        }
+    }
+
+    /// <summary>Boton de modo de juego, con aspecto de pastilla seleccionable.</summary>
+    public class ModeChip : Control
+    {
+        public readonly ModeInfo Mode;
+        bool _selected;
+        bool _hover;
+
+        public event Action<ModeChip> Picked;
+
+        public bool Selected
+        {
+            get { return _selected; }
+            set { _selected = value; Invalidate(); }
+        }
+
+        public ModeChip(ModeInfo mode)
+        {
+            Mode = mode;
+            Size = new Size(198, 34);
+            Margin = new Padding(3);
+            Cursor = Cursors.Hand;
+            DoubleBuffered = true;
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+
+            MouseEnter += (s, e) => { _hover = true; Invalidate(); };
+            MouseLeave += (s, e) => { _hover = false; Invalidate(); };
+            Click += (s, e) =>
+            {
+                Action<ModeChip> h = Picked;
+                if (h != null) h(this);
+            };
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            var full = new Rectangle(0, 0, Width - 1, Height - 1);
+
+            Color bgColor = _selected ? Theme.Accent : (_hover ? Theme.PanelHi : Theme.Panel);
+            using (var bg = new SolidBrush(bgColor)) g.FillRectangle(bg, full);
+
+            using (var pen = new Pen(_selected ? Theme.Accent : Color.FromArgb(46, 49, 55)))
+                g.DrawRectangle(pen, full);
+
+            var fmt = new StringFormat
+            {
+                LineAlignment = StringAlignment.Center,
+                Trimming = StringTrimming.EllipsisCharacter,
+                FormatFlags = StringFormatFlags.NoWrap
+            };
+            var textArea = new Rectangle(10, 0, Width - 14, Height);
+            using (var fg = new SolidBrush(_selected ? Color.FromArgb(24, 20, 10) : Theme.Fg))
+                g.DrawString(Mode.DisplayName, _selected ? Theme.Bold : Theme.Base, fg, textArea, fmt);
+        }
+    }
+}

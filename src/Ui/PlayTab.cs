@@ -1,0 +1,339 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Windows.Forms;
+using Mw3AdminPanel.Core;
+
+namespace Mw3AdminPanel.Ui
+{
+    /// <summary>Elegir modo y mapas, y arrancar. La pantalla del dia a dia.</summary>
+    public class PlayTab : Panel
+    {
+        readonly AppState _state;
+
+        FlowLayoutPanel _modeFlow;
+        FlowLayoutPanel _mapFlow;
+        readonly List<ModeChip> _chips = new List<ModeChip>();
+        readonly List<MapTile> _tiles = new List<MapTile>();
+
+        ComboBox _timeLimit;
+        ComboBox _scoreLimit;
+        CheckBox _killstreaks;
+        CheckBox _hardcore;
+        Label _summary;
+        Button _startButton;
+
+        ModeInfo _mode;
+        DsrFile _modeDsr;
+        bool _loading;
+
+        public PlayTab(AppState state)
+        {
+            _state = state;
+            BackColor = Theme.Bg;
+            Build();
+
+            _state.ProfileSwitched += LoadFromProfile;
+            _state.ServerStateChanged += UpdateStartButton;
+
+            LoadFromProfile();
+        }
+
+        void Build()
+        {
+            // ---- columna izquierda: modos ----
+            var left = new Panel();
+            left.Dock = DockStyle.Left;
+            left.Width = 224;
+            left.BackColor = Theme.Bg;
+
+            Label modeTitle = Theme.Title("Modo de juego");
+            modeTitle.Location = new Point(2, 2);
+            left.Controls.Add(modeTitle);
+
+            _modeFlow = new FlowLayoutPanel();
+            _modeFlow.Location = new Point(0, 30);
+            _modeFlow.Size = new Size(220, 400);
+            _modeFlow.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left;
+            _modeFlow.AutoScroll = true;
+            _modeFlow.FlowDirection = FlowDirection.TopDown;
+            _modeFlow.WrapContents = false;
+            _modeFlow.BackColor = Theme.Bg;
+            left.Controls.Add(_modeFlow);
+
+            foreach (ModeInfo m in _state.Game.Modes)
+            {
+                var chip = new ModeChip(m);
+                chip.Picked += OnModePicked;
+                _chips.Add(chip);
+                _modeFlow.Controls.Add(chip);
+            }
+
+            left.Resize += (s, e) => _modeFlow.Height = left.Height - 34;
+
+            // ---- zona inferior: ajustes rapidos y arranque ----
+            var bottom = new Panel();
+            bottom.Dock = DockStyle.Bottom;
+            bottom.Height = 122;
+            bottom.BackColor = Theme.Bg;
+            bottom.Padding = new Padding(0, 10, 0, 0);
+
+            var card = Theme.Card();
+            card.Dock = DockStyle.Fill;
+
+            Label t1 = Theme.Sub("Tiempo (min)");
+            t1.Location = new Point(14, 12);
+            card.Controls.Add(t1);
+            _timeLimit = Theme.Combo();
+            _timeLimit.Location = new Point(14, 32);
+            _timeLimit.Width = 110;
+            card.Controls.Add(_timeLimit);
+
+            Label t2 = Theme.Sub("Puntaje limite");
+            t2.Location = new Point(140, 12);
+            card.Controls.Add(t2);
+            _scoreLimit = Theme.Combo();
+            _scoreLimit.Location = new Point(140, 32);
+            _scoreLimit.Width = 110;
+            card.Controls.Add(_scoreLimit);
+
+            _killstreaks = Theme.Chk("Killstreaks", true);
+            _killstreaks.Location = new Point(272, 16);
+            card.Controls.Add(_killstreaks);
+
+            _hardcore = Theme.Chk("Modo hardcore", false);
+            _hardcore.Location = new Point(272, 40);
+            card.Controls.Add(_hardcore);
+
+            _summary = Theme.Sub("");
+            _summary.Location = new Point(14, 66);
+            _summary.MaximumSize = new Size(420, 0);
+            card.Controls.Add(_summary);
+
+            _startButton = Theme.Primary("INICIAR SERVIDOR LAN");
+            _startButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            _startButton.Width = 300;
+            _startButton.Click += (s, e) => OnStartOrStop();
+            card.Controls.Add(_startButton);
+            card.Resize += (s, e) =>
+            {
+                _startButton.Location = new Point(card.Width - _startButton.Width - 14, 24);
+            };
+
+            bottom.Controls.Add(card);
+
+            // ---- centro: mapas ----
+            var center = new Panel();
+            center.Dock = DockStyle.Fill;
+            center.BackColor = Theme.Bg;
+            center.Padding = new Padding(12, 0, 0, 0);
+
+            var mapHeader = new Panel();
+            mapHeader.Dock = DockStyle.Top;
+            mapHeader.Height = 30;
+            mapHeader.BackColor = Theme.Bg;
+
+            Label mapTitle = Theme.Title("Mapas");
+            mapTitle.Location = new Point(2, 2);
+            mapHeader.Controls.Add(mapTitle);
+
+            Button all = Theme.Btn("Todos");
+            all.Width = 78;
+            all.Location = new Point(96, 0);
+            all.Click += (s, e) => SetAllMaps(true);
+            mapHeader.Controls.Add(all);
+
+            Button none = Theme.Btn("Ninguno");
+            none.Width = 78;
+            none.Location = new Point(180, 0);
+            none.Click += (s, e) => SetAllMaps(false);
+            mapHeader.Controls.Add(none);
+
+            _mapFlow = new FlowLayoutPanel();
+            _mapFlow.Dock = DockStyle.Fill;
+            _mapFlow.AutoScroll = true;
+            _mapFlow.BackColor = Theme.Bg;
+            _mapFlow.Padding = new Padding(0, 4, 0, 0);
+
+            foreach (MapInfo m in _state.Game.Maps)
+            {
+                var tile = new MapTile(m);
+                tile.Toggled += t => UpdateSummary();
+                _tiles.Add(tile);
+                _mapFlow.Controls.Add(tile);
+            }
+
+            center.Controls.Add(_mapFlow);
+            center.Controls.Add(mapHeader);
+
+            Controls.Add(center);
+            Controls.Add(bottom);
+            Controls.Add(left);
+        }
+
+        // ---------- carga y guardado ----------
+
+        void LoadFromProfile()
+        {
+            _loading = true;
+
+            Profile p = _state.Current;
+
+            string recipe = p.Rotation.Count > 0 ? p.Rotation[0].Recipe : "TDM_default";
+            ModeInfo mode = _state.Game.FindMode(recipe) ??
+                            (_state.Game.Modes.Count > 0 ? _state.Game.Modes[0] : null);
+
+            var wanted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (DsplEntry e in p.Rotation) wanted.Add(e.Map);
+            foreach (MapTile t in _tiles) t.Selected = wanted.Contains(t.Map.Id);
+
+            SelectMode(mode);
+            _loading = false;
+            UpdateSummary();
+            UpdateStartButton();
+        }
+
+        void OnModePicked(ModeChip chip)
+        {
+            SelectMode(chip.Mode);
+            UpdateSummary();
+        }
+
+        void SelectMode(ModeInfo mode)
+        {
+            _mode = mode;
+            foreach (ModeChip c in _chips) c.Selected = c.Mode == mode;
+
+            if (mode == null) return;
+            try { _modeDsr = DsrFile.Read(mode.DsrPath); }
+            catch { _modeDsr = null; return; }
+
+            bool wasLoading = _loading;
+            _loading = true;
+
+            FillFromSchema(_timeLimit, "commonOption.timeLimit");
+            FillFromSchema(_scoreLimit, "commonOption.scoreLimit");
+
+            _killstreaks.Checked = CurrentValue("commonOption.allowKillstreaks") != "0";
+            _hardcore.Checked = CurrentValue("commonOption.hardcoreModeOn") == "1";
+
+            _loading = wasLoading;
+        }
+
+        string CurrentValue(string key)
+        {
+            Dictionary<string, string> ov;
+            if (_state.Current.RuleOverrides.TryGetValue(_mode.Recipe, out ov) && ov != null)
+            {
+                string v;
+                if (ov.TryGetValue(key, out v)) return v;
+            }
+            return _modeDsr != null ? _modeDsr.Get(key) : null;
+        }
+
+        /// <summary>Rellena un desplegable con los valores que el propio .dsr declara validos.</summary>
+        void FillFromSchema(ComboBox box, string key)
+        {
+            box.Items.Clear();
+            if (_modeDsr == null) return;
+
+            DsrOption o = _modeDsr.Option(key);
+            if (o == null) { box.Enabled = false; return; }
+            box.Enabled = true;
+
+            if (o.Kind == OptionKind.Choice)
+            {
+                foreach (string c in o.Choices) box.Items.Add(c);
+            }
+            else if (o.Kind == OptionKind.Range)
+            {
+                for (int v = (int)o.Min; v <= (int)o.Max; v++) box.Items.Add(v.ToString());
+            }
+
+            string current = CurrentValue(key) ?? "";
+            string normalized = Normalize(current);
+
+            for (int i = 0; i < box.Items.Count; i++)
+            {
+                if (Normalize((string)box.Items[i]) != normalized) continue;
+                box.SelectedIndex = i;
+                return;
+            }
+            if (box.Items.Count > 0) box.SelectedIndex = 0;
+        }
+
+        static string Normalize(string numeric)
+        {
+            double d;
+            if (double.TryParse(numeric, System.Globalization.NumberStyles.Any,
+                                System.Globalization.CultureInfo.InvariantCulture, out d))
+                return d.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+            return numeric;
+        }
+
+        void SetAllMaps(bool on)
+        {
+            foreach (MapTile t in _tiles) t.Selected = on;
+            UpdateSummary();
+        }
+
+        List<MapInfo> SelectedMaps()
+        {
+            var list = new List<MapInfo>();
+            foreach (MapTile t in _tiles) if (t.Selected) list.Add(t.Map);
+            return list;
+        }
+
+        void UpdateSummary()
+        {
+            if (_loading) return;
+            int maps = SelectedMaps().Count;
+            string modeName = _mode != null ? _mode.DisplayName : "(ninguno)";
+            _summary.Text = modeName + "  ·  " + maps + (maps == 1 ? " mapa" : " mapas") +
+                            (maps == 0 ? "   — elige al menos uno" : "");
+            _summary.ForeColor = maps == 0 ? Theme.Danger : Theme.Muted;
+        }
+
+        void UpdateStartButton()
+        {
+            bool running = _state.Runner.IsRunning;
+            _startButton.Text = running ? "DETENER SERVIDOR" : "INICIAR SERVIDOR LAN";
+            _startButton.BackColor = running ? Theme.Danger : Theme.Accent;
+            _startButton.ForeColor = running ? Color.White : Color.FromArgb(24, 20, 10);
+            _startButton.FlatAppearance.BorderColor = _startButton.BackColor;
+        }
+
+        /// <summary>Vuelca lo elegido en la pantalla al perfil activo.</summary>
+        public void ApplyToProfile()
+        {
+            if (_mode == null) return;
+            Profile p = _state.Current;
+
+            p.Rotation.Clear();
+            foreach (MapInfo m in SelectedMaps())
+                p.Rotation.Add(new DsplEntry(m.Id, _mode.Recipe, 1));
+
+            Dictionary<string, string> ov = p.OverridesFor(_mode.Recipe);
+            if (_timeLimit.Enabled && _timeLimit.SelectedItem != null)
+                ov["commonOption.timeLimit"] = (string)_timeLimit.SelectedItem;
+            if (_scoreLimit.Enabled && _scoreLimit.SelectedItem != null)
+                ov["commonOption.scoreLimit"] = (string)_scoreLimit.SelectedItem;
+            ov["commonOption.allowKillstreaks"] = _killstreaks.Checked ? "1" : "0";
+            ov["commonOption.hardcoreModeOn"] = _hardcore.Checked ? "1" : "0";
+        }
+
+        void OnStartOrStop()
+        {
+            if (_state.Runner.IsRunning)
+            {
+                _state.Runner.Stop();
+                _state.RaiseServerStateChanged();
+                return;
+            }
+
+            ApplyToProfile();
+            _state.RaiseProfileChanged();
+            ServerLauncher.Launch(_state, this);
+        }
+    }
+}
