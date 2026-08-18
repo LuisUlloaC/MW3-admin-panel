@@ -86,6 +86,72 @@ namespace Mw3AdminPanel.Core
             p.HostName = "^1MW3 ^7LAN";
             return p;
         }
+
+        // ---------- operaciones de rotacion ----------
+        //
+        // La rotacion del perfil es el UNICO modelo: las pestanas Jugar y
+        // Rotacion son dos vistas de esta misma lista. Antes, Jugar la borraba
+        // entera y la reconstruia con un solo modo al arrancar, y por eso se
+        // perdia lo montado en Rotacion.
+
+        public bool ContainsMap(string map)
+        {
+            return CountOfMap(map) > 0;
+        }
+
+        public int CountOfMap(string map)
+        {
+            int n = 0;
+            foreach (DsplEntry e in Rotation)
+                if (string.Equals(e.Map, map, StringComparison.OrdinalIgnoreCase)) n++;
+            return n;
+        }
+
+        /// <summary>La receta de la primera entrada de ese mapa, o null.</summary>
+        public string RecipeOfMap(string map)
+        {
+            foreach (DsplEntry e in Rotation)
+                if (string.Equals(e.Map, map, StringComparison.OrdinalIgnoreCase)) return e.Recipe;
+            return null;
+        }
+
+        /// <summary>
+        /// Anade el mapa al final con peso 1. Si ya esta con esa misma receta no
+        /// hace nada; con otra receta si anade, porque un mapa repetido con dos
+        /// modos es una rotacion legitima.
+        /// </summary>
+        public void AddMap(string map, string recipe)
+        {
+            if (string.IsNullOrEmpty(map) || string.IsNullOrEmpty(recipe)) return;
+
+            foreach (DsplEntry e in Rotation)
+            {
+                if (string.Equals(e.Map, map, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(e.Recipe, recipe, StringComparison.OrdinalIgnoreCase))
+                    return;
+            }
+            Rotation.Add(new DsplEntry(map, recipe, 1));
+        }
+
+        /// <summary>Quita todas las entradas de ese mapa. Devuelve cuantas quito.</summary>
+        public int RemoveMap(string map)
+        {
+            int removed = 0;
+            for (int i = Rotation.Count - 1; i >= 0; i--)
+            {
+                if (!string.Equals(Rotation[i].Map, map, StringComparison.OrdinalIgnoreCase)) continue;
+                Rotation.RemoveAt(i);
+                removed++;
+            }
+            return removed;
+        }
+
+        /// <summary>Pone la misma receta a todas las entradas, sin tocar orden ni pesos.</summary>
+        public void SetRecipeForAll(string recipe)
+        {
+            if (string.IsNullOrEmpty(recipe)) return;
+            foreach (DsplEntry e in Rotation) e.Recipe = recipe;
+        }
     }
 
     public class ProfileStore
