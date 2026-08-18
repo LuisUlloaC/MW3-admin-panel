@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Mw3AdminPanel.Core
@@ -8,21 +9,32 @@ namespace Mw3AdminPanel.Core
     /// <summary>
     /// Arranca y vigila iw5mp_server.exe.
     ///
-    /// La captura de salida por stdout es un intento: si el ejecutable no
-    /// escribe por ahi de forma capturable, OutputAvailable queda en false y
-    /// la interfaz lo dice en vez de mostrar una consola vacia y muda.
+    /// Se comprobo sobre esta instalacion que el ejecutable:
+    ///   - no escribe nada por su salida estandar aunque se redirija,
+    ///   - no responde a rcon ni a getstatus por UDP en ningun puerto,
+    ///   - pero abre su PROPIA ventana nativa ("Modern Warfare 3 Dedicated
+    ///     Server") con su consola y su linea de comandos.
+    ///
+    /// Por eso no se intenta capturar ni emular la consola: se lanza con su
+    /// ventana visible y esta clase ofrece traerla al frente. Fingir una
+    /// consola integrada solo daria una caja vacia y muda.
     /// </summary>
     public class ServerRunner
     {
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+        [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int cmd);
+        const int SW_RESTORE = 9;
+
         Process _proc;
         readonly object _lock = new object();
 
-        public event Action<string> Output;
+        /// <summary>Mensajes de la propia aplicacion (arranque, parada, avisos).</summary>
+        public event Action<string> Activity;
         public event Action<int> Exited;
 
-        public bool OutputAvailable { get; private set; }
         public string ConnectAddress { get; private set; }
         public string CommandLine { get; private set; }
+        public DateTime StartedAt { get; private set; }
 
         public bool IsRunning
         {
@@ -32,6 +44,28 @@ namespace Mw3AdminPanel.Core
                 {
                     try { return _proc != null && !_proc.HasExited; }
                     catch { return false; }
+                }
+            }
+        }
+
+        public TimeSpan Uptime
+        {
+            get { return IsRunning ? DateTime.Now - StartedAt : TimeSpan.Zero; }
+        }
+
+        public IntPtr WindowHandle
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    try
+                    {
+                        if (_proc == null || _proc.HasExited) return IntPtr.Zero;
+                        _proc.Refresh();
+                        return _proc.MainWindowHandle;
+                    }
+                    catch { return IntPtr.Zero; }
                 }
             }
         }
@@ -56,19 +90,11 @@ namespace Mw3AdminPanel.Core
             var psi = new ProcessStartInfo(game.ServerExe, args.ToString());
             psi.WorkingDirectory = game.GameRoot;
             psi.UseShellExecute = false;
-            psi.CreateNoWindow = true;
-            psi.RedirectStandardOutput = true;
-            psi.RedirectStandardError = true;
-            psi.RedirectStandardInput = true;
-            psi.StandardOutputEncoding = TextFile.Latin1;
-            psi.StandardErrorEncoding = TextFile.Latin1;
+            psi.CreateNoWindow = false;      // el servidor trae su propia ventana
 
             var proc = new Process();
             proc.StartInfo = psi;
             proc.EnableRaisingEvents = true;
-
-            proc.OutputDataReceived += (s, e) => { if (e.Data != null) Emit(e.Data); };
-            proc.ErrorDataReceived += (s, e) => { if (e.Data != null) Emit(e.Data); };
             proc.Exited += (s, e) =>
             {
                 int code = -1;
@@ -77,59 +103,26 @@ namespace Mw3AdminPanel.Core
                 if (h != null) h(code);
             };
 
-            try
-            {
-                proc.Start();
-                proc.BeginOutputReadLine();
-                proc.BeginErrorReadLine();
-                OutputAvailable = true;
-            }
-            catch (Exception ex)
-            {
-                // Algunos ejecutables antiguos no aceptan la redireccion de
-                // consola. En ese caso se lanza sin capturar y se avisa.
-                Emit("No se pudo capturar la salida del servidor: " + ex.Message);
-                Emit("Se lanza sin consola integrada.");
-                OutputAvailable = false;
-
-                psi.RedirectStandardOutput = false;
-                psi.RedirectStandardError = false;
-                psi.RedirectStandardInput = false;
-                psi.CreateNoWindow = false;
-
-                proc = new Process();
-                proc.StartInfo = psi;
-                proc.EnableRaisingEvents = true;
-                proc.Exited += (s, e) =>
-                {
-                    Action<int> h = Exited;
-                    if (h != null) h(-1);
-                };
-                proc.Start();
-            }
+            proc.Start();
 
             lock (_lock) { _proc = proc; }
+            StartedAt = DateTime.Now;
 
-            Emit("Servidor lanzado.");
-            Emit(CommandLine);
-            Emit("Tus amigos deben escribir en la consola del juego:  connect " + ConnectAddress);
+            Say("Servidor lanzado (PID " + proc.Id + ").");
+            Say(CommandLine);
+            Say("Archivos generados: " + Path.GetFileName(gen.CfgPath) + ", " +
+                Path.GetFileName(gen.DsplPath) + ", " + gen.DsrPaths.Count + " receta(s).");
+            Say("Direccion para tus amigos:  connect " + ConnectAddress);
         }
 
-        /// <summary>Envia un comando por la entrada estandar del servidor.</summary>
-        public bool Send(string command)
+        /// <summary>Trae al frente la ventana propia del servidor.</summary>
+        public bool ShowServerWindow()
         {
-            if (!IsRunning || !OutputAvailable) return false;
-            try
-            {
-                lock (_lock) { _proc.StandardInput.WriteLine(command); _proc.StandardInput.Flush(); }
-                Emit("> " + command);
-                return true;
-            }
-            catch (Exception ex)
-            {
-                Emit("No se pudo enviar el comando: " + ex.Message);
-                return false;
-            }
+            IntPtr h = WindowHandle;
+            if (h == IntPtr.Zero) return false;
+            ShowWindowAsync(h, SW_RESTORE);
+            SetForegroundWindow(h);
+            return true;
         }
 
         public void Stop()
@@ -147,12 +140,12 @@ namespace Mw3AdminPanel.Core
                 }
             }
             catch { }
-            Emit("Servidor detenido.");
+            Say("Servidor detenido.");
         }
 
-        void Emit(string line)
+        void Say(string line)
         {
-            Action<string> h = Output;
+            Action<string> h = Activity;
             if (h != null) h(line);
         }
     }

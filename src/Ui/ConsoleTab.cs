@@ -5,16 +5,28 @@ using Mw3AdminPanel.Core;
 
 namespace Mw3AdminPanel.Ui
 {
-    /// <summary>Salida del servidor, comandos, y la direccion que hay que repartir.</summary>
+    /// <summary>
+    /// Estado del servidor en marcha.
+    ///
+    /// No hay consola integrada a proposito: se comprobo que este
+    /// iw5mp_server.exe no emite nada por stdout ni responde a rcon, pero abre
+    /// su propia ventana con consola. Aqui se muestra lo que si es util (la
+    /// direccion para conectarse, el estado y el registro de la aplicacion) y
+    /// se ofrece traer esa ventana al frente.
+    /// </summary>
     public class ConsoleTab : Panel
     {
         readonly AppState _state;
 
         Label _connect;
         Button _copy;
+        Label _copied;
+        Label _stateLine;
+        Label _uptime;
+        Button _showWindow;
+        Button _stop;
         RichTextBox _log;
-        TextBox _input;
-        Button _sendBtn;
+        Timer _tick;
 
         public ConsoleTab(AppState state)
         {
@@ -22,165 +34,161 @@ namespace Mw3AdminPanel.Ui
             BackColor = Theme.Bg;
             Build();
 
-            _state.Runner.Output += OnOutput;
+            _state.Runner.Activity += OnActivity;
             _state.ServerStateChanged += UpdateState;
+
+            _tick = new Timer();
+            _tick.Interval = 1000;
+            _tick.Tick += (s, e) => UpdateUptime();
+            _tick.Start();
+
             UpdateState();
         }
 
         void Build()
         {
-            // ---- cabecera: la direccion para los amigos ----
+            // ---- la direccion, que es lo que de verdad hace falta ----
             var head = Theme.Card();
             head.Dock = DockStyle.Top;
-            head.Height = 84;
+            head.Height = 132;
 
             Label caption = Theme.Sub("Diles a tus amigos que abran la consola del juego y escriban:");
-            caption.Location = new Point(14, 10);
+            caption.Location = new Point(16, 14);
             head.Controls.Add(caption);
 
             _connect = new Label();
-            _connect.Font = Theme.MonoBig;
+            _connect.Font = new Font("Consolas", 19f, FontStyle.Bold);
             _connect.ForeColor = Theme.Accent;
             _connect.AutoSize = true;
-            _connect.Location = new Point(14, 36);
+            _connect.Location = new Point(16, 40);
             head.Controls.Add(_connect);
 
             _copy = Theme.Btn("Copiar");
-            _copy.Width = 90;
-            _copy.Location = new Point(14, 36);
-            _copy.Click += (s, e) =>
-            {
-                try
-                {
-                    Clipboard.SetText(_connect.Text);
-                    _copy.Text = "Copiado";
-                    var t = new Timer();
-                    t.Interval = 1200;
-                    t.Tick += (s2, e2) => { _copy.Text = "Copiar"; t.Stop(); t.Dispose(); };
-                    t.Start();
-                }
-                catch { }
-            };
+            _copy.Width = 96;
+            _copy.Height = 32;
+            _copy.Click += (s, e) => CopyAddress();
             head.Controls.Add(_copy);
+
+            _copied = Theme.Lbl("copiado");
+            _copied.ForeColor = Theme.Ok;
+            _copied.Visible = false;
+            head.Controls.Add(_copied);
+
+            _stateLine = Theme.Sub("");
+            _stateLine.Location = new Point(16, 88);
+            head.Controls.Add(_stateLine);
+
+            _uptime = Theme.Sub("");
+            _uptime.Location = new Point(16, 108);
+            head.Controls.Add(_uptime);
 
             head.Resize += (s, e) => LayoutHead();
 
-            // ---- pie: entrada de comandos ----
-            var foot = new Panel();
-            foot.Dock = DockStyle.Bottom;
-            foot.Height = 82;
-            foot.BackColor = Theme.Bg;
-            foot.Padding = new Padding(0, 8, 0, 0);
+            // ---- acciones ----
+            var actions = new Panel();
+            actions.Dock = DockStyle.Top;
+            actions.Height = 56;
+            actions.BackColor = Theme.Bg;
+            actions.Padding = new Padding(0, 12, 0, 0);
 
-            var footCard = Theme.Card();
-            footCard.Dock = DockStyle.Fill;
-
-            _input = Theme.Txt("");
-            _input.Font = Theme.Mono;
-            _input.Location = new Point(14, 12);
-            _input.Width = 420;
-            _input.KeyDown += (s, e) =>
+            _showWindow = Theme.Btn("Abrir la consola del servidor");
+            _showWindow.Location = new Point(0, 12);
+            _showWindow.Width = 230;
+            _showWindow.Height = 32;
+            _showWindow.Click += (s, e) =>
             {
-                if (e.KeyCode != Keys.Enter) return;
-                e.SuppressKeyPress = true;
-                SendCommand();
+                if (!_state.Runner.ShowServerWindow())
+                    Append("No se encontro la ventana del servidor.");
             };
-            footCard.Controls.Add(_input);
+            actions.Controls.Add(_showWindow);
 
-            _sendBtn = Theme.Btn("Enviar");
-            _sendBtn.Location = new Point(442, 11);
-            _sendBtn.Width = 84;
-            _sendBtn.Click += (s, e) => SendCommand();
-            footCard.Controls.Add(_sendBtn);
-
-            int x = 14;
-            x = AddQuick(footCard, "Rotar mapa", "map_rotate", x);
-            x = AddQuick(footCard, "Reiniciar", "map_restart", x);
-            x = AddQuick(footCard, "Estado", "status", x);
-
-            Button stop = Theme.Btn("Detener servidor");
-            stop.Width = 130;
-            stop.Location = new Point(x, 44);
-            stop.ForeColor = Theme.Danger;
-            stop.Click += (s, e) =>
+            _stop = Theme.Btn("Detener servidor");
+            _stop.Location = new Point(240, 12);
+            _stop.Width = 160;
+            _stop.Height = 32;
+            _stop.ForeColor = Theme.Danger;
+            _stop.Click += (s, e) =>
             {
                 _state.Runner.Stop();
                 _state.RaiseServerStateChanged();
             };
-            footCard.Controls.Add(stop);
+            actions.Controls.Add(_stop);
 
-            foot.Controls.Add(footCard);
+            Label hint = Theme.Sub("Los comandos (map_rotate, status, map mp_dome...) se escriben " +
+                                   "en la ventana propia del servidor: esta compilacion no admite consola remota.");
+            hint.Location = new Point(412, 22);
+            hint.MaximumSize = new Size(700, 0);
+            actions.Controls.Add(hint);
 
-            // ---- centro: el log ----
+            // ---- registro de la aplicacion ----
             var center = new Panel();
             center.Dock = DockStyle.Fill;
             center.BackColor = Theme.Bg;
-            center.Padding = new Padding(0, 8, 0, 0);
+            center.Padding = new Padding(0, 10, 0, 0);
+
+            Label logTitle = Theme.Sub("Registro de la aplicacion");
+            logTitle.Dock = DockStyle.Top;
+            logTitle.Height = 20;
 
             _log = new RichTextBox();
             _log.Dock = DockStyle.Fill;
             _log.BackColor = Color.FromArgb(14, 15, 17);
-            _log.ForeColor = Color.FromArgb(198, 202, 208);
+            _log.ForeColor = Color.FromArgb(186, 192, 200);
             _log.Font = Theme.Mono;
             _log.BorderStyle = BorderStyle.None;
             _log.ReadOnly = true;
             _log.WordWrap = false;
             _log.ScrollBars = RichTextBoxScrollBars.Both;
+
             center.Controls.Add(_log);
+            center.Controls.Add(logTitle);
 
             Controls.Add(center);
-            Controls.Add(foot);
+            Controls.Add(actions);
             Controls.Add(head);
         }
 
         void LayoutHead()
         {
-            Control head = _connect.Parent;
-            if (head == null) return;
-            _connect.Location = new Point(14, 40);
-            _copy.Location = new Point(Math.Max(160, _connect.Right + 18), 40);
+            if (_connect == null) return;
+            _copy.Location = new Point(Math.Max(200, _connect.Right + 20), 44);
+            _copied.Location = new Point(_copy.Right + 10, 51);
         }
 
-        int AddQuick(Control parent, string text, string command, int x)
+        void CopyAddress()
         {
-            Button b = Theme.Btn(text);
-            b.Width = 106;
-            b.Location = new Point(x, 44);
-            b.Click += (s, e) => Send(command);
-            parent.Controls.Add(b);
-            return x + b.Width + 6;
-        }
-
-        void SendCommand()
-        {
-            string cmd = _input.Text.Trim();
-            if (cmd.Length == 0) return;
-            _input.Clear();
-            Send(cmd);
-        }
-
-        void Send(string command)
-        {
-            if (!_state.Runner.IsRunning)
+            if (!_state.Runner.IsRunning) return;
+            try
             {
-                Append("El servidor no esta en marcha.");
-                return;
+                Clipboard.SetText("connect " + _state.Runner.ConnectAddress);
+                _copied.Visible = true;
+                var t = new Timer();
+                t.Interval = 1500;
+                t.Tick += (s, e) => { _copied.Visible = false; t.Stop(); t.Dispose(); };
+                t.Start();
             }
-            if (!_state.Runner.Send(command))
-                Append("No se pudo enviar el comando (la consola integrada no esta disponible).");
+            catch { }
         }
 
-        void OnOutput(string line)
+        void OnActivity(string line)
         {
-            if (InvokeRequired) { BeginInvoke((Action<string>)OnOutput, line); return; }
+            if (InvokeRequired) { BeginInvoke((Action<string>)OnActivity, line); return; }
             Append(line);
         }
 
         void Append(string line)
         {
-            _log.AppendText(line + Environment.NewLine);
+            _log.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + line + Environment.NewLine);
             _log.SelectionStart = _log.TextLength;
             _log.ScrollToCaret();
+        }
+
+        void UpdateUptime()
+        {
+            if (!_state.Runner.IsRunning) { _uptime.Text = ""; return; }
+            TimeSpan up = _state.Runner.Uptime;
+            _uptime.Text = "En marcha desde hace " +
+                           (int)up.TotalMinutes + " min " + up.Seconds + " s";
         }
 
         void UpdateState()
@@ -189,20 +197,29 @@ namespace Mw3AdminPanel.Ui
 
             _connect.Text = running && _state.Runner.ConnectAddress != null
                 ? "connect " + _state.Runner.ConnectAddress
-                : "(el servidor no esta en marcha)";
+                : "servidor detenido";
             _connect.ForeColor = running ? Theme.Accent : Theme.Muted;
+
             _copy.Visible = running;
+            _copied.Visible = false;
+            _showWindow.Enabled = running;
+            _stop.Enabled = running;
+
+            if (running)
+            {
+                _stateLine.Text = "Perfil '" + _state.Current.Name + "'  ·  " +
+                                  _state.Current.Rotation.Count + " entradas en rotacion  ·  " +
+                                  _state.Current.MaxClients + " plazas";
+                _stateLine.ForeColor = Theme.Muted;
+            }
+            else
+            {
+                _stateLine.Text = "Ve a la pestana Jugar, elige modo y mapas, y pulsa Iniciar.";
+                _stateLine.ForeColor = Theme.Muted;
+            }
+
+            UpdateUptime();
             LayoutHead();
-
-            _input.Enabled = running;
-            _sendBtn.Enabled = running;
-
-            if (!running) return;
-            if (_state.Runner.OutputAvailable) return;
-
-            Append("Aviso: este iw5mp_server.exe no permite capturar su salida, " +
-                   "asi que se abrio en su propia ventana. Los comandos hay que " +
-                   "escribirlos alli.");
         }
     }
 }

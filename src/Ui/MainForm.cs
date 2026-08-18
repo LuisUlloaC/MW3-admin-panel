@@ -9,7 +9,7 @@ namespace Mw3AdminPanel.Ui
     {
         readonly AppState _state;
 
-        TabControl _tabs;
+        TabStrip _tabs;
         ComboBox _profileBox;
         Label _statusDot;
         Label _statusText;
@@ -48,6 +48,15 @@ namespace Mw3AdminPanel.Ui
             }));
 
             UpdateServerStatus();
+
+            HandleCreated += (s, e) => Win32Dark.TitleBar(this);
+            Shown += (s, e) =>
+            {
+                Win32Dark.TitleBar(this);
+                Win32Dark.Scrollbars(this);
+                ActiveControl = null;   // sin resalte azul en el desplegable de perfiles
+            };
+
             FormClosing += (s, e) =>
             {
                 if (_state.Runner.IsRunning)
@@ -109,13 +118,8 @@ namespace Mw3AdminPanel.Ui
 
         void BuildTabs()
         {
-            _tabs = new TabControl();
+            _tabs = new TabStrip(132, 34);
             _tabs.Dock = DockStyle.Fill;
-            _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
-            _tabs.ItemSize = new Size(132, 34);
-            _tabs.SizeMode = TabSizeMode.Fixed;
-            _tabs.Padding = new Point(0, 0);
-            _tabs.DrawItem += DrawTab;
 
             _play = new PlayTab(_state);
             _rotation = new RotationTab(_state);
@@ -123,11 +127,11 @@ namespace Mw3AdminPanel.Ui
             _server = new ServerTab(_state);
             _console = new ConsoleTab(_state);
 
-            AddTab("Jugar", _play);
-            AddTab("Rotacion", _rotation);
-            AddTab("Reglas", _rules);
-            AddTab("Servidor", _server);
-            AddTab("Consola", _console);
+            _tabs.AddTab("Jugar", _play);
+            _tabs.AddTab("Rotacion", _rotation);
+            _tabs.AddTab("Reglas", _rules);
+            _tabs.AddTab("Servidor", _server);
+            _tabs.AddTab("Estado", _console);
 
             var host = new Panel();
             host.Dock = DockStyle.Fill;
@@ -138,38 +142,10 @@ namespace Mw3AdminPanel.Ui
             host.BringToFront();
         }
 
-        void AddTab(string title, Control content)
+        /// <summary>Salta a la pestana de Consola (al arrancar el servidor).</summary>
+        public void ShowConsole()
         {
-            var page = new TabPage(title);
-            page.BackColor = Theme.Bg;
-            page.Padding = new Padding(0, 8, 0, 0);
-            content.Dock = DockStyle.Fill;
-            page.Controls.Add(content);
-            _tabs.TabPages.Add(page);
-        }
-
-        void DrawTab(object sender, DrawItemEventArgs e)
-        {
-            TabPage page = _tabs.TabPages[e.Index];
-            bool selected = _tabs.SelectedIndex == e.Index;
-
-            using (var bg = new SolidBrush(selected ? Theme.PanelHi : Theme.Panel))
-                e.Graphics.FillRectangle(bg, e.Bounds);
-
-            if (selected)
-            {
-                using (var accent = new SolidBrush(Theme.Accent))
-                    e.Graphics.FillRectangle(accent, e.Bounds.Left, e.Bounds.Bottom - 3,
-                                             e.Bounds.Width, 3);
-            }
-
-            var fmt = new StringFormat
-            {
-                Alignment = StringAlignment.Center,
-                LineAlignment = StringAlignment.Center
-            };
-            using (var fg = new SolidBrush(selected ? Theme.Fg : Theme.Muted))
-                e.Graphics.DrawString(page.Text, selected ? Theme.Bold : Theme.Base, fg, e.Bounds, fmt);
+            if (_tabs != null) _tabs.SelectedIndex = 4;
         }
 
         void BuildStatusBar()
@@ -200,6 +176,8 @@ namespace Mw3AdminPanel.Ui
             Controls.Add(bar);
         }
 
+        bool _wasRunning;
+
         void UpdateServerStatus()
         {
             bool running = _state.Runner.IsRunning;
@@ -208,6 +186,10 @@ namespace Mw3AdminPanel.Ui
             _connectLabel.Text = running && _state.Runner.ConnectAddress != null
                 ? "connect " + _state.Runner.ConnectAddress
                 : "";
+
+            // Al arrancar, saltar a Estado: ahi esta la direccion que hay que repartir.
+            if (running && !_wasRunning) ShowConsole();
+            _wasRunning = running;
         }
 
         // ---------- perfiles ----------

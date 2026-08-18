@@ -173,6 +173,26 @@ namespace Mw3AdminPanel.Ui
             c.BackColor = Panel;
             c.FlatStyle = FlatStyle.Flat;
             c.DropDownStyle = ComboBoxStyle.DropDownList;
+
+            // Sin esto, la lista que se despliega sale blanca del sistema.
+            c.DrawMode = DrawMode.OwnerDrawFixed;
+            c.ItemHeight = 20;
+            c.DrawItem += (s, e) =>
+            {
+                var box = (ComboBox)s;
+                bool highlighted = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+
+                using (var bg = new SolidBrush(highlighted ? AccentDim : Panel))
+                    e.Graphics.FillRectangle(bg, e.Bounds);
+
+                if (e.Index < 0 || e.Index >= box.Items.Count) return;
+
+                string text = box.Items[e.Index].ToString();
+                var fmt = new StringFormat { LineAlignment = StringAlignment.Center };
+                var area = new RectangleF(e.Bounds.X + 3, e.Bounds.Y, e.Bounds.Width - 4, e.Bounds.Height);
+                using (var fg = new SolidBrush(Fg))
+                    e.Graphics.DrawString(text, box.Font, fg, area, fmt);
+            };
             return c;
         }
 

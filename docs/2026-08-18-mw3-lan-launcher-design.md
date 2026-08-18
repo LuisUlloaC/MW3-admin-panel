@@ -279,13 +279,36 @@ vive en la raíz del juego y hay que escribirlo en su sitio para que
 InfinityScript lo lea. Antes de la primera escritura, la aplicación crea
 `CODMW3Massages.ini.bak` si no existe todavía.
 
-### Pestaña 5 — Consola
-Salida del servidor en vivo con desplazamiento automático. Campo de entrada de
-comandos. Botones rápidos: *Rotar mapa*, *Reiniciar mapa*, *Estado*, *Detener
-servidor*.
+### Pestaña 5 — Estado
 
-En la parte superior, destacada, **la línea que deben escribir los demás
-jugadores** — `connect <ip>:<puerto>` — con botón de copiar al portapapeles.
+**Esta pestaña cambió respecto al diseño original, por lo que se midió.** Se
+planteaba como una consola integrada con la salida del servidor en vivo y un
+campo para escribir comandos. Tres pruebas contra el servidor real lo
+descartaron:
+
+| Prueba | Resultado |
+|---|---|
+| Capturar `stdout`/`stderr` redirigidos, 20 s | **0 líneas.** El ejecutable no escribe nada por ahí |
+| `rcon <pass> status` por UDP a 27015, 27014, 27016 y 28960 | **Sin respuesta** en todos |
+| `getstatus` y `getinfo` (consulta sin contraseña) en los mismos puertos | **Sin respuesta** en todos |
+| Lanzar sin ocultar la ventana | **Abre su propia ventana nativa**, `Call of Duty®: Modern Warfare® 3 Dedicated Server`, con consola y línea de comandos |
+
+Una consola integrada habría sido una caja vacía y muda. Así que el servidor se
+lanza **con su ventana visible**, que es además el flujo que describen las
+instrucciones originales de esta compilación (*"introduzca en la LÍNEA DE
+COMANDOS: start_map_rotate"*), y la pestaña muestra lo que sí aporta valor:
+
+- **La línea que deben escribir los demás jugadores** — `connect <ip>:<puerto>`
+  — en grande y con botón de copiar. Es el motivo principal de esta pestaña.
+- Estado, tiempo en marcha, perfil activo y plazas.
+- Botón **Abrir la consola del servidor**, que trae al frente la ventana nativa
+  donde se escriben los comandos.
+- Botón **Detener servidor**.
+- Registro de la propia aplicación: qué se generó y con qué línea de comandos se
+  lanzó.
+
+El módulo `RconClient` llegó a escribirse y se eliminó al comprobarse que esta
+compilación no responde: no se deja código muerto.
 
 ## 6. Secuencia de arranque
 
@@ -316,14 +339,17 @@ Valores por defecto que la aplicación propone, todos editables:
 | `net_authPort` | 8766 | documentado en `admin/server.cfg` |
 | `net_masterServerPort` | 27016 | documentado en `admin/server.cfg` |
 
-**Incertidumbre conocida:** las fuentes del sistema no concuerdan sobre qué
-puerto usa el cliente para conectar. `admin/server.cfg` trae `+set net_port 129`
-(valor sospechoso), mientras que `default.tslpf` del launcher antiguo declara
-`SERVERPORT=27016` y `GAMEPORT=27014`. **El plan de implementación debe incluir
-una tarea de verificación empírica**: levantar el servidor y confirmar con qué
-`connect <ip>:<puerto>` entra realmente un cliente, antes de fijar el valor que
-muestra la pestaña Consola. Hasta que se verifique, la aplicación muestra el
-puerto configurado en `net_port`.
+**RESUELTO empíricamente (2026-08-18).** Se levantó el servidor real y se
+comprobó con `netstat -ano -p UDP` qué proceso posee cada puerto:
+
+```
+UDP 0.0.0.0:27015          PID 25492  <- iw5mp_server
+UDP 192.168.251.66:27014   PID 25492  <- iw5mp_server
+```
+
+`net_port` es el puerto de conexión, y el valor por defecto 27015 funciona.
+El `+set net_port 129` de `admin/server.cfg` era, en efecto, basura.
+`net_queryPort` se enlaza solo a la IP concreta, no a `0.0.0.0`.
 
 ## 8. Manejo de errores
 
@@ -365,12 +391,14 @@ modos y confirmar que arranca y que un cliente entra.
 
 ## 10. Riesgos
 
-- **Puerto de conexión sin confirmar** (sección 7). Mitigado con una tarea de
-  verificación empírica temprana en el plan.
-- **Comportamiento de `iw5mp_server.exe` con `stdout` redirigido.** Si el
-  ejecutable no emite por `stdout` de forma capturable, la pestaña Consola
-  necesita otra vía (leer el log del servidor, o rcon por UDP). Debe probarse
-  antes de construir la pestaña 5.
+- ~~Puerto de conexión sin confirmar~~ — **cerrado**: es `net_port`, 27015
+  (sección 7).
+- ~~Comportamiento con `stdout` redirigido~~ — **cerrado**: no emite nada, y
+  tampoco responde a rcon. El diseño de la pestaña 5 se rehizo en consecuencia.
+- **Nombres comerciales de los mapas menos comunes.** Los de `data/maps.json`
+  para el contenido descargable y los mapas de Spec-Ops son de memoria, no
+  verificados contra el juego. Es puramente cosmético y se corrige editando ese
+  archivo, sin recompilar.
 - **Modos sin soporte en ciertos mapas.** Algunos mapas de Spec-Ops
   (`*_ss`) pueden carecer de puntos de aparición para modos por objetivos. La
   aplicación no puede saberlo por adelantado; se documenta y, si aparecen fallos

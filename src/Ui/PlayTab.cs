@@ -69,7 +69,14 @@ namespace Mw3AdminPanel.Ui
                 _modeFlow.Controls.Add(chip);
             }
 
-            left.Resize += (s, e) => _modeFlow.Height = left.Height - 34;
+            // Los botones se ajustan al ancho util: si sobresalen aunque sea un
+            // pixel, WinForms saca una barra de desplazamiento horizontal.
+            _modeFlow.Resize += (s, e) => FitChips();
+            left.Resize += (s, e) =>
+            {
+                _modeFlow.Height = left.Height - 34;
+                FitChips();
+            };
 
             // ---- zona inferior: ajustes rapidos y arranque ----
             var bottom = new Panel();
@@ -169,6 +176,14 @@ namespace Mw3AdminPanel.Ui
             Controls.Add(center);
             Controls.Add(bottom);
             Controls.Add(left);
+        }
+
+        void FitChips()
+        {
+            int width = _modeFlow.ClientSize.Width - 8;
+            if (width < 60) return;
+            foreach (ModeChip c in _chips)
+                if (c.Width != width) c.Width = width;
         }
 
         // ---------- carga y guardado ----------

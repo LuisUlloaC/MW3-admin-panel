@@ -33,7 +33,7 @@ namespace Mw3AdminPanel.Ui
         ComboBox _modePick;
         ComboBox _presetPick;
         Label _presetInfo;
-        TabControl _sub;
+        TabStrip _sub;
         Label _changeCount;
 
         ModeInfo _mode;
@@ -116,12 +116,8 @@ namespace Mw3AdminPanel.Ui
             _presetInfo.MaximumSize = new Size(900, 0);
             top.Controls.Add(_presetInfo);
 
-            _sub = new TabControl();
+            _sub = new TabStrip(118, 28);
             _sub.Dock = DockStyle.Fill;
-            _sub.DrawMode = TabDrawMode.OwnerDrawFixed;
-            _sub.ItemSize = new Size(118, 28);
-            _sub.SizeMode = TabSizeMode.Fixed;
-            _sub.DrawItem += DrawSubTab;
 
             var center = new Panel();
             center.Dock = DockStyle.Fill;
@@ -131,26 +127,6 @@ namespace Mw3AdminPanel.Ui
 
             Controls.Add(center);
             Controls.Add(top);
-        }
-
-        void DrawSubTab(object sender, DrawItemEventArgs e)
-        {
-            TabPage page = _sub.TabPages[e.Index];
-            bool selected = _sub.SelectedIndex == e.Index;
-
-            using (var bg = new SolidBrush(selected ? Theme.PanelHi : Theme.Panel))
-                e.Graphics.FillRectangle(bg, e.Bounds);
-            if (selected)
-                using (var a = new SolidBrush(Theme.Accent))
-                    e.Graphics.FillRectangle(a, e.Bounds.Left, e.Bounds.Bottom - 2, e.Bounds.Width, 2);
-
-            var fmt = new StringFormat
-            {
-                Alignment = StringAlignment.Center,
-                LineAlignment = StringAlignment.Center
-            };
-            using (var fg = new SolidBrush(selected ? Theme.Fg : Theme.Muted))
-                e.Graphics.DrawString(page.Text, selected ? Theme.Bold : Theme.Base, fg, e.Bounds, fmt);
         }
 
         void SelectDefaultMode()
@@ -184,7 +160,7 @@ namespace Mw3AdminPanel.Ui
         {
             _building = true;
             int previous = _sub.SelectedIndex;
-            _sub.TabPages.Clear();
+            _sub.ClearTabs();
 
             AddPage("Juego", o => o.Group == "commonOption" && !o.Name.Contains("Restricted"));
             AddPage("Armas", o => o.Name.StartsWith("weaponRestricted."));
@@ -196,8 +172,9 @@ namespace Mw3AdminPanel.Ui
                                      o.Group != "defaultClasses" &&
                                      o.Group != "");
 
-            if (previous >= 0 && previous < _sub.TabPages.Count) _sub.SelectedIndex = previous;
+            if (previous >= 0 && previous < _sub.Count) _sub.SelectedIndex = previous;
             _building = false;
+            Win32Dark.Scrollbars(_sub);
         }
 
         void AddPage(string title, Predicate<DsrOption> match)
@@ -205,9 +182,6 @@ namespace Mw3AdminPanel.Ui
             var matched = new List<DsrOption>();
             foreach (DsrOption o in _dsr.Options) if (match(o)) matched.Add(o);
             if (matched.Count == 0) return;
-
-            var page = new TabPage(title);
-            page.BackColor = Theme.Bg;
 
             var scroll = new Panel();
             scroll.Dock = DockStyle.Fill;
@@ -254,8 +228,7 @@ namespace Mw3AdminPanel.Ui
                 i++;
             }
 
-            page.Controls.Add(scroll);
-            _sub.TabPages.Add(page);
+            _sub.AddTab(title, scroll);
         }
 
         Control MakeControl(DsrOption o, Point at, int width)

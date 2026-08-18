@@ -12,6 +12,7 @@ namespace Mw3AdminPanel
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            Win32Dark.EnableForApp();
 
             var state = new AppState();
             state.Settings = Settings.Load(AppPaths.SettingsFile);
