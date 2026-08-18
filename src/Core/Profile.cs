@@ -39,7 +39,12 @@ namespace Mw3AdminPanel.Core
         public int NetPort = 27015;
         public int QueryPort = 27014;
         public int AuthPort = 8766;
-        public int MasterPort = 27016;
+        /// <summary>
+        /// El puerto por el que el servidor contesta a quien pregunta "que
+        /// servidor eres". Tiene que estar entre 27017 y 27027 o el juego no
+        /// lo listara nunca: ver <see cref="NetworkInfo.LanScanFirstPort"/>.
+        /// </summary>
+        public int MasterPort = NetworkInfo.LanScanFirstPort;
 
         public Dictionary<string, string> OverridesFor(string recipe)
         {
@@ -104,6 +109,12 @@ namespace Mw3AdminPanel.Core
                 if (p.RuleOverrides == null)
                     p.RuleOverrides = new Dictionary<string, Dictionary<string, string>>(
                         StringComparer.OrdinalIgnoreCase);
+
+                // Los perfiles guardados antes de 2026-08-18 llevan 27016, que
+                // deja el servidor fuera del rango que escanea el juego y por
+                // tanto invisible en la lista. Era el valor por defecto, no una
+                // eleccion; se corrige. Cualquier otro puerto se respeta.
+                if (p.MasterPort == 27016) p.MasterPort = NetworkInfo.LanScanFirstPort;
             }
             return s;
         }

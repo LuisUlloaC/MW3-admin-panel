@@ -96,6 +96,17 @@ namespace Mw3AdminPanel.Core
             if (string.IsNullOrEmpty(p.BindIp))
                 v.Warnings.Add("No se ha elegido interfaz de red; el servidor escuchara en todas.");
 
+            if (!NetworkInfo.IsLanVisiblePort(p.MasterPort))
+                v.Warnings.Add(
+                    "El puerto de visibilidad es " + p.MasterPort + ", y el juego solo busca " +
+                    "entre " + NetworkInfo.LanScanFirstPort + " y " + NetworkInfo.LanScanLastPort +
+                    ". El servidor arrancara bien, pero no saldra en la lista de servidores: " +
+                    "solo se podra entrar escribiendo 'connect'.");
+            else if (!NetworkInfo.IsUdpPortFree(p.MasterPort))
+                v.Warnings.Add(
+                    "El puerto de visibilidad " + p.MasterPort + " ya esta ocupado por otro " +
+                    "programa. Si no se libera, el servidor no saldra en la lista de servidores.");
+
             return v;
         }
 

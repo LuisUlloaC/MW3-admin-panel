@@ -261,11 +261,15 @@ namespace Mw3AdminPanel.Ui
                 _state.RaiseProfileChanged();
             };
 
-            _masterPort = AddNumeric(card, "Puerto maestro", 490, 112, 1, 65535);
+            // Este es el puerto por el que el juego encuentra el servidor en la
+            // lista. El nombre "maestro" venia del server.cfg de fabrica y
+            // enganaba: no es el del master de Steam. Ver NetworkInfo.
+            _masterPort = AddNumeric(card, "Puerto de la lista", 490, 112, 1, 65535);
             _masterPort.ValueChanged += (s, e) =>
             {
                 if (_loading) return;
                 _state.Current.MasterPort = (int)_masterPort.Value;
+                UpdatePortState();
                 _state.RaiseProfileChanged();
             };
 
@@ -335,8 +339,22 @@ namespace Mw3AdminPanel.Ui
 
         void UpdatePortState()
         {
+            if (_netPort == null || _masterPort == null || _portState == null) return;
             int port = (int)_netPort.Value;
             bool free = NetworkInfo.IsPortFree(port);
+
+            // El puerto de la lista importa tanto como el de juego: fuera del
+            // rango que escanea el cliente, el servidor no aparece.
+            int listPort = (int)_masterPort.Value;
+            if (!NetworkInfo.IsLanVisiblePort(listPort))
+            {
+                _portState.Text = "NO SALDRA EN LA LISTA (usa " +
+                                  NetworkInfo.LanScanFirstPort + "-" +
+                                  NetworkInfo.LanScanLastPort + ")";
+                _portState.ForeColor = Theme.Danger;
+                return;
+            }
+
             _portState.Text = free ? "puerto libre" : "PUERTO OCUPADO";
             _portState.ForeColor = free ? Theme.Ok : Theme.Danger;
         }

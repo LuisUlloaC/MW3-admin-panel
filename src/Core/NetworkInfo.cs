@@ -111,6 +111,54 @@ namespace Mw3AdminPanel.Core
             return null;
         }
 
+        /// <summary>
+        /// Puertos que el cliente escanea al abrir la pestana LAN de la lista
+        /// de servidores.
+        ///
+        /// MEDIDO el 2026-08-18 con escuchas UDP en 42 puertos mientras se
+        /// pulsaba "LAN" en el juego: `iw5mp.exe` emite por DIFUSION un paquete
+        /// de 8 bytes -- los caracteres "LOOP" mas cuatro de marca de tiempo --
+        /// a los once puertos 27017, 27018, ... 27027. A ningun otro.
+        ///
+        /// El servidor contesta a ese mismo paquete "LOOP" (516 bytes con
+        /// nombre, mapa y modo) por el puerto que se le pasa en
+        /// `net_masterServerPort`, y solo por ese. La propia TeknoMW3.dll lo
+        /// llama asi al arrancar:
+        ///
+        ///   Query port (net_masterServerPort): 27016 (you need to NAT this
+        ///   one out in order to make your server visible online)
+        ///
+        /// Por tanto un servidor cuyo `net_masterServerPort` caiga fuera de
+        /// 27017-27027 funciona perfectamente y admite `connect ip:puerto`,
+        /// pero es INVISIBLE en la lista del juego: nadie le pregunta nunca.
+        /// Ese era el valor 27016 que documentaba `admin/server.cfg`, heredado
+        /// del MW3 original de Steam, donde significaba otra cosa.
+        /// </summary>
+        public const int LanScanFirstPort = 27017;
+        public const int LanScanLastPort = 27027;
+
+        /// <summary>
+        /// Si un servidor que anuncia por este puerto aparecera en la pestana
+        /// LAN del juego.
+        /// </summary>
+        public static bool IsLanVisiblePort(int port)
+        {
+            return port >= LanScanFirstPort && port <= LanScanLastPort;
+        }
+
+        /// <summary>
+        /// Primer puerto de visibilidad libre dentro del rango que escanea el
+        /// cliente. Devuelve <see cref="LanScanFirstPort"/> si estan todos
+        /// ocupados: mas vale intentarlo que quedarse fuera del rango.
+        /// </summary>
+        public static int NextFreeLanVisiblePort(int start)
+        {
+            int from = start < LanScanFirstPort ? LanScanFirstPort : start;
+            for (int p = from; p <= LanScanLastPort; p++)
+                if (IsPortFree(p)) return p;
+            return LanScanFirstPort;
+        }
+
         public static bool IsUdpPortFree(int port)
         {
             foreach (IPEndPoint ep in IPGlobalProperties.GetIPGlobalProperties().GetActiveUdpListeners())

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using Mw3AdminPanel.Core;
 
 namespace Mw3AdminPanel.Tests
@@ -74,6 +75,52 @@ namespace Mw3AdminPanel.Tests
                 int p = NetworkInfo.NextFreePort(27015);
                 T.True(NetworkInfo.IsPortFree(p), "el puerto " + p + " esta libre");
                 T.True(p >= 27015, "no retrocede por debajo del inicial");
+            });
+
+            T.Section("NetworkInfo -- visibilidad en la lista LAN del juego");
+
+            T.Run("el rango que escanea el cliente es 27017-27027", () =>
+            {
+                T.Eq(27017, NetworkInfo.LanScanFirstPort, "primer puerto escaneado");
+                T.Eq(27027, NetworkInfo.LanScanLastPort, "ultimo puerto escaneado");
+            });
+
+            T.Run("los extremos del rango son visibles", () =>
+            {
+                T.True(NetworkInfo.IsLanVisiblePort(27017), "27017 es visible");
+                T.True(NetworkInfo.IsLanVisiblePort(27027), "27027 es visible");
+                T.True(NetworkInfo.IsLanVisiblePort(27022), "27022 es visible");
+            });
+
+            T.Run("27016 NO es visible: el cliente no lo escanea", () =>
+            {
+                T.False(NetworkInfo.IsLanVisiblePort(27016), "27016 queda fuera por abajo");
+                T.False(NetworkInfo.IsLanVisiblePort(27028), "27028 queda fuera por arriba");
+                T.False(NetworkInfo.IsLanVisiblePort(27015), "el puerto de juego no sirve de visibilidad");
+            });
+
+            T.Run("un perfil nuevo nace con un puerto visible", () =>
+            {
+                var p = new Profile();
+                T.True(NetworkInfo.IsLanVisiblePort(p.MasterPort),
+                       "MasterPort por defecto (" + p.MasterPort + ") debe estar en el rango escaneado");
+            });
+
+            T.Run("los perfiles guardados con el 27016 antiguo se migran", () =>
+            {
+                string path = Path.Combine(Path.GetTempPath(), "mw3admin_migracion_puerto.json");
+                File.WriteAllText(path,
+                    "{\"Profiles\":[{\"Name\":\"viejo\",\"MasterPort\":27016}," +
+                    "{\"Name\":\"a_mano\",\"MasterPort\":27020}]}");
+                try
+                {
+                    ProfileStore s = ProfileStore.Load(path);
+                    T.Eq(NetworkInfo.LanScanFirstPort, s.Find("viejo").MasterPort,
+                         "el 27016 roto se sube al primer puerto visible");
+                    T.Eq(27020, s.Find("a_mano").MasterPort,
+                         "un puerto elegido a mano no se toca");
+                }
+                finally { try { File.Delete(path); } catch { } }
             });
         }
     }
