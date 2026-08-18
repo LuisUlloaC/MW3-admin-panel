@@ -330,11 +330,36 @@ namespace Mw3AdminPanel.Ui
 
             Dictionary<string, string> ov = p.OverridesFor(_mode.Recipe);
             if (_timeLimit.Enabled && _timeLimit.SelectedItem != null)
-                ov["commonOption.timeLimit"] = (string)_timeLimit.SelectedItem;
+                Put(ov, "commonOption.timeLimit", (string)_timeLimit.SelectedItem);
             if (_scoreLimit.Enabled && _scoreLimit.SelectedItem != null)
-                ov["commonOption.scoreLimit"] = (string)_scoreLimit.SelectedItem;
-            ov["commonOption.allowKillstreaks"] = _killstreaks.Checked ? "1" : "0";
-            ov["commonOption.hardcoreModeOn"] = _hardcore.Checked ? "1" : "0";
+                Put(ov, "commonOption.scoreLimit", (string)_scoreLimit.SelectedItem);
+            Put(ov, "commonOption.allowKillstreaks", _killstreaks.Checked ? "1" : "0");
+            Put(ov, "commonOption.hardcoreModeOn", _hardcore.Checked ? "1" : "0");
+        }
+
+        /// <summary>
+        /// Guarda el cambio solo si difiere del valor de fabrica. Asi un perfil
+        /// que no toco nada no genera receta ninguna y la rotacion apunta
+        /// directamente a la original.
+        /// </summary>
+        void Put(Dictionary<string, string> ov, string key, string value)
+        {
+            if (_modeDsr == null) { ov[key] = value; return; }
+
+            string factory = _modeDsr.Get(key);
+            if (factory != null && SameNumber(factory, value)) ov.Remove(key);
+            else ov[key] = value;
+        }
+
+        static bool SameNumber(string a, string b)
+        {
+            if (a == b) return true;
+            double da, db;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var any = System.Globalization.NumberStyles.Any;
+            if (double.TryParse(a, any, inv, out da) && double.TryParse(b, any, inv, out db))
+                return Math.Abs(da - db) < 0.0001;
+            return false;
         }
 
         void OnStartOrStop()

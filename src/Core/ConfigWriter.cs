@@ -30,6 +30,40 @@ namespace Mw3AdminPanel.Core
     {
         public const string Prefix = "lan_";
 
+        /// <summary>
+        /// El servidor valida los nombres de receta y rechaza los que no
+        /// siguen la forma de los originales, con este error:
+        ///
+        ///   recipe name 'lan_juegazo_TDM_default' is invalid. skipping
+        ///   Loaded 0 map entries
+        ///   Could not load map rotation. Shutting down
+        ///
+        /// Las 8 recetas que se usan en los .dspl de fabrica (CTF_default,
+        /// DOM_default, FFA_default, KC_default, SD_default, TDEF_default,
+        /// TDM_default, TJ_default) comparten dos rasgos: exactamente UN guion
+        /// bajo y como mucho 12 caracteres. Los nombres generados aqui
+        /// respetan ambos.
+        ///
+        /// El nombre del .dspl si admite varios guiones bajos: el servidor leyo
+        /// "lan_juegazo.dspl" sin problema. La restriccion es solo del nombre
+        /// de receta.
+        /// </summary>
+        public const int MaxRecipeNameLength = 12;
+
+        public static bool IsValidRecipeName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            if (name.Length > MaxRecipeNameLength) return false;
+
+            int underscores = 0;
+            foreach (char c in name)
+            {
+                if (c == '_') underscores++;
+                else if (!char.IsLetterOrDigit(c)) return false;
+            }
+            return underscores == 1;
+        }
+
         public static Validation Validate(GameData game, Profile p)
         {
             var v = new Validation();
@@ -82,9 +116,12 @@ namespace Mw3AdminPanel.Core
             var gen = new GeneratedFiles();
             gen.RotationName = Prefix + p.Slug;
 
-            // Una receta generada por cada modo distinto que aparezca en la
-            // rotacion, con los ajustes de ese modo aplicados.
+            // Una receta generada por cada modo distinto de la rotacion, pero
+            // SOLO si ese modo tiene reglas cambiadas. Si no se toco nada, se
+            // apunta directamente a la receta de fabrica: menos archivos, y el
+            // caso normal usa nombres que el servidor ya acepta con seguridad.
             var recipeMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (DsplEntry e in p.Rotation)
             {
@@ -94,19 +131,24 @@ namespace Mw3AdminPanel.Core
                 if (mode == null)
                     throw new InvalidOperationException("Receta desconocida: " + e.Recipe);
 
-                DsrFile dsr = DsrFile.Read(mode.DsrPath);
-
                 Dictionary<string, string> overrides;
-                if (p.RuleOverrides.TryGetValue(e.Recipe, out overrides) && overrides != null)
+                bool hasChanges = p.RuleOverrides.TryGetValue(e.Recipe, out overrides) &&
+                                  overrides != null && overrides.Count > 0;
+
+                if (!hasChanges)
                 {
-                    foreach (KeyValuePair<string, string> kv in overrides)
-                    {
-                        if (!dsr.Has(kv.Key)) continue;   // el .dsr manda
-                        dsr.Set(kv.Key, kv.Value);
-                    }
+                    recipeMap[e.Recipe] = e.Recipe;
+                    continue;
                 }
 
-                string genName = Prefix + p.Slug + "_" + e.Recipe;
+                DsrFile dsr = DsrFile.Read(mode.DsrPath);
+                foreach (KeyValuePair<string, string> kv in overrides)
+                {
+                    if (!dsr.Has(kv.Key)) continue;   // el .dsr manda
+                    dsr.Set(kv.Key, kv.Value);
+                }
+
+                string genName = MakeRecipeName(e.Recipe, usedNames);
                 string genPath = Path.Combine(game.AdminDir, genName + ".dsr");
                 dsr.Write(genPath);
 
@@ -128,6 +170,43 @@ namespace Mw3AdminPanel.Core
             WriteCfg(gen.CfgPath, p, gen.RotationName);
 
             return gen;
+        }
+
+        /// <summary>
+        /// Nombre de receta generado: "lan_" mas el trozo anterior al primer
+        /// guion bajo del original. TDM_default -> lan_TDM. Un solo guion bajo
+        /// y bien por debajo de los 12 caracteres, que es lo que el servidor
+        /// acepta. Si dos originales coinciden (FFA_default y FFA_sniper), el
+        /// segundo lleva un numero: lan_FFA2.
+        /// </summary>
+        static string MakeRecipeName(string original, HashSet<string> used)
+        {
+            int underscore = original.IndexOf('_');
+            string stem = underscore > 0 ? original.Substring(0, underscore) : original;
+
+            var clean = new System.Text.StringBuilder();
+            foreach (char c in stem)
+            {
+                if (char.IsLetterOrDigit(c) && c < 128) clean.Append(c);
+                if (clean.Length == 6) break;
+            }
+            if (clean.Length == 0) clean.Append("x");
+
+            string baseName = Prefix + clean;
+            string name = baseName;
+            int n = 2;
+            while (used.Contains(name))
+            {
+                name = baseName + n;
+                n++;
+            }
+
+            if (!IsValidRecipeName(name))
+                throw new InvalidOperationException(
+                    "El nombre de receta generado no es valido para el servidor: " + name);
+
+            used.Add(name);
+            return name;
         }
 
         static void WriteCfg(string path, Profile p, string rotationName)
@@ -164,14 +243,34 @@ namespace Mw3AdminPanel.Core
             return (s ?? "").Replace("\"", "'");
         }
 
-        /// <summary>Borra los archivos generados de un perfil.</summary>
+        /// <summary>
+        /// Borra los archivos generados. La rotacion y el .cfg son del perfil;
+        /// las recetas generadas se comparten entre perfiles (solo se ejecuta
+        /// un servidor a la vez y se regeneran en cada arranque), asi que se
+        /// limpian todas.
+        /// </summary>
         public static void CleanUp(GameData game, Profile p)
         {
-            string pattern = Prefix + p.Slug;
-            foreach (string f in Directory.GetFiles(game.AdminDir, pattern + "*"))
+            var targets = new List<string>();
+            targets.AddRange(Directory.GetFiles(game.AdminDir, Prefix + p.Slug + ".dspl"));
+            targets.AddRange(Directory.GetFiles(game.AdminDir, Prefix + p.Slug + ".cfg"));
+            targets.AddRange(Directory.GetFiles(game.AdminDir, Prefix + "*.dsr"));
+
+            foreach (string f in targets)
             {
                 try { File.Delete(f); } catch { }
             }
+        }
+
+        /// <summary>Borra todo lo generado por la aplicacion, de cualquier perfil.</summary>
+        public static int CleanUpAll(GameData game)
+        {
+            int removed = 0;
+            foreach (string f in Directory.GetFiles(game.AdminDir, Prefix + "*"))
+            {
+                try { File.Delete(f); removed++; } catch { }
+            }
+            return removed;
         }
     }
 }

@@ -15,6 +15,9 @@ namespace Mw3AdminPanel.Tests
             p.Rotation.Add(new DsplEntry("mp_dome", "TDM_default", 1));
             p.Rotation.Add(new DsplEntry("mp_carbon", "TDM_default", 2));
             p.Rotation.Add(new DsplEntry("*", "DOM_default", 3));
+            // Con reglas cambiadas: es cuando de verdad se generan recetas.
+            p.OverridesFor("TDM_default")["commonOption.friendlyFire"] = "1";
+            p.OverridesFor("DOM_default")["commonOption.friendlyFire"] = "1";
             return p;
         }
 
@@ -64,7 +67,94 @@ namespace Mw3AdminPanel.Tests
                 T.False(v.Ok, "no debe validar");
             });
 
+            T.Section("ConfigWriter -- nombres de receta que el servidor acepta");
+
+            T.Run("las 8 recetas de fabrica usadas en los .dspl son validas", () =>
+            {
+                foreach (string name in new[] { "CTF_default", "DOM_default", "FFA_default",
+                                                "KC_default", "SD_default", "TDEF_default",
+                                                "TDM_default", "TJ_default" })
+                    T.True(ConfigWriter.IsValidRecipeName(name), name + " debe ser valido");
+            });
+
+            T.Run("el nombre que hizo fallar al servidor se rechaza", () =>
+            {
+                // recipe name 'lan_juegazo_TDM_default' is invalid. skipping
+                T.False(ConfigWriter.IsValidRecipeName("lan_juegazo_TDM_default"),
+                        "tres guiones bajos y 23 caracteres");
+                T.False(ConfigWriter.IsValidRecipeName("lan_predeterminado_TDM_default"), "aun mas largo");
+            });
+
+            T.Run("se rechazan mas de un guion bajo y los nombres largos", () =>
+            {
+                T.False(ConfigWriter.IsValidRecipeName("a_b_c"), "dos guiones bajos");
+                T.False(ConfigWriter.IsValidRecipeName("sinGuionBajo"), "ningun guion bajo");
+                T.False(ConfigWriter.IsValidRecipeName("abcdefg_hijklmn"), "15 caracteres");
+                T.False(ConfigWriter.IsValidRecipeName("con espacio_x"), "caracter no alfanumerico");
+                T.False(ConfigWriter.IsValidRecipeName(""), "vacio");
+            });
+
+            T.Run("todo nombre generado es valido, para los 19 modos", () =>
+            {
+                TestPaths.RequireGame();
+                GameData real = GameData.Load(TestPaths.GameRoot);
+                GameData g = GameData.Load(GameDataTests.MakeFakeGame("cw_nombres"));
+
+                foreach (ModeInfo mode in real.Modes)
+                {
+                    var p = new Profile();
+                    p.Name = "prueba de nombres";
+                    p.Rotation.Add(new DsplEntry("mp_dome", "TDM_default", 1));
+                    p.OverridesFor("TDM_default")["commonOption.friendlyFire"] = "1";
+
+                    GeneratedFiles gen = ConfigWriter.Generate(g, p);
+                    foreach (string dsr in gen.DsrPaths)
+                    {
+                        string name = Path.GetFileNameWithoutExtension(dsr);
+                        T.True(ConfigWriter.IsValidRecipeName(name),
+                               "el nombre generado '" + name + "' debe ser valido");
+                    }
+                }
+            });
+
+            T.Run("las recetas generadas se llaman lan_<prefijo>", () =>
+            {
+                TestPaths.RequireGame();
+                GameData g = GameData.Load(GameDataTests.MakeFakeGame("cw_prefijos"));
+
+                Profile p = SampleProfile();
+                p.OverridesFor("TDM_default")["commonOption.friendlyFire"] = "1";
+                p.OverridesFor("DOM_default")["commonOption.friendlyFire"] = "1";
+                GeneratedFiles gen = ConfigWriter.Generate(g, p);
+
+                T.True(File.Exists(Path.Combine(g.AdminDir, "lan_TDM.dsr")), "existe lan_TDM.dsr");
+                T.True(File.Exists(Path.Combine(g.AdminDir, "lan_DOM.dsr")), "existe lan_DOM.dsr");
+
+                DsplFile d = DsplFile.Read(gen.DsplPath);
+                T.Eq("lan_TDM", d.Entries[0].Recipe, "receta de la entrada 1");
+                T.Eq("lan_DOM", d.Entries[2].Recipe, "receta de la entrada 3");
+            });
+
             T.Section("ConfigWriter -- generacion");
+
+            T.Run("sin cambios de reglas se usa la receta original y no se genera nada", () =>
+            {
+                TestPaths.RequireGame();
+                GameData g = GameData.Load(GameDataTests.MakeFakeGame("cw_sincambios"));
+
+                var p = new Profile();
+                p.Name = "sin cambios";
+                p.BindIp = "192.168.1.1";
+                p.Rotation.Add(new DsplEntry("mp_dome", "TDM_default", 1));
+
+                GeneratedFiles gen = ConfigWriter.Generate(g, p);
+
+                T.Eq(0, gen.DsrPaths.Count, "no se genera ninguna receta");
+                T.Eq(0, Directory.GetFiles(g.AdminDir, "lan_*.dsr").Length, "no hay .dsr generados");
+
+                DsplFile d = DsplFile.Read(gen.DsplPath);
+                T.Eq("TDM_default", d.Entries[0].Recipe, "la rotacion apunta a la receta original");
+            });
 
             T.Run("genera una receta por modo distinto de la rotacion", () =>
             {
@@ -122,7 +212,7 @@ namespace Mw3AdminPanel.Tests
 
                 ConfigWriter.Generate(g, p);
 
-                string genPath = Path.Combine(g.AdminDir, "lan_noche_de_viernes_TDM_default.dsr");
+                string genPath = Path.Combine(g.AdminDir, "lan_TDM.dsr");
                 DsrFile gen = DsrFile.Read(genPath);
                 T.Eq("1", gen.Get("commonOption.friendlyFire"), "friendlyFire");
                 T.Eq("25.0000", gen.Get("commonOption.timeLimit"), "timeLimit");
@@ -137,8 +227,8 @@ namespace Mw3AdminPanel.Tests
 
                 DsplFile d = DsplFile.Read(gen.DsplPath);
                 T.Eq(3, d.Entries.Count, "numero de entradas");
-                T.Eq("lan_noche_de_viernes_TDM_default", d.Entries[0].Recipe, "receta de la entrada 1");
-                T.Eq("lan_noche_de_viernes_DOM_default", d.Entries[2].Recipe, "receta de la entrada 3");
+                T.Eq("lan_TDM", d.Entries[0].Recipe, "receta de la entrada 1");
+                T.Eq("lan_DOM", d.Entries[2].Recipe, "receta de la entrada 3");
                 T.Eq("*", d.Entries[2].Map, "el comodin se conserva");
                 T.Eq(3, d.Entries[2].Weight, "el peso se conserva");
             });
