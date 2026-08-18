@@ -133,6 +133,8 @@ namespace Mw3AdminPanel.Ui
             _tabs.AddTab("Servidor", _server);
             _tabs.AddTab("Estado", _console);
 
+            _play.EditRotationRequested += () => _tabs.SelectedIndex = 1;
+
             var host = new Panel();
             host.Dock = DockStyle.Fill;
             host.Padding = new Padding(10, 8, 10, 8);

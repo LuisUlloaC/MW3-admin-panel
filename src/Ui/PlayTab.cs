@@ -34,9 +34,28 @@ namespace Mw3AdminPanel.Ui
             Build();
 
             _state.ProfileSwitched += LoadFromProfile;
+            _state.ProfileChanged += OnProfileChanged;
             _state.ServerStateChanged += UpdateStartButton;
 
             LoadFromProfile();
+        }
+
+        /// <summary>Pide saltar a la pestana Rotacion. Lo atiende MainForm.</summary>
+        public event Action EditRotationRequested;
+
+        void OnProfileChanged()
+        {
+            // Puede venir de la pestana Rotacion. Si el evento lo disparo esta
+            // misma pestana, _loading corta la reentrada.
+            if (_loading) return;
+            RefreshTiles();
+            UpdateSummary();
+        }
+
+        void RaiseEditRotation()
+        {
+            Action h = EditRotationRequested;
+            if (h != null) h();
         }
 
         void Build()
@@ -156,6 +175,12 @@ namespace Mw3AdminPanel.Ui
             none.Click += (s, e) => SetAllMaps(false);
             mapHeader.Controls.Add(none);
 
+            Button applyMode = Theme.Btn("Poner este modo a todos");
+            applyMode.Width = 190;
+            applyMode.Location = new Point(264, 0);
+            applyMode.Click += (s, e) => ApplyModeToWholeRotation();
+            mapHeader.Controls.Add(applyMode);
+
             _mapFlow = new FlowLayoutPanel();
             _mapFlow.Dock = DockStyle.Fill;
             _mapFlow.AutoScroll = true;
@@ -165,7 +190,7 @@ namespace Mw3AdminPanel.Ui
             foreach (MapInfo m in _state.Game.Maps)
             {
                 var tile = new MapTile(m);
-                tile.Toggled += t => UpdateSummary();
+                tile.Toggled += OnMapToggled;
                 _tiles.Add(tile);
                 _mapFlow.Controls.Add(tile);
             }
@@ -194,15 +219,16 @@ namespace Mw3AdminPanel.Ui
 
             Profile p = _state.Current;
 
+            // El modo activo solo decide que modo sale resaltado y con cual
+            // entraran los mapas que se marquen a partir de ahora. No reescribe
+            // la rotacion.
             string recipe = p.Rotation.Count > 0 ? p.Rotation[0].Recipe : "TDM_default";
             ModeInfo mode = _state.Game.FindMode(recipe) ??
                             (_state.Game.Modes.Count > 0 ? _state.Game.Modes[0] : null);
 
-            var wanted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (DsplEntry e in p.Rotation) wanted.Add(e.Map);
-            foreach (MapTile t in _tiles) t.Selected = wanted.Contains(t.Map.Id);
-
             SelectMode(mode);
+            RefreshTiles();
+
             _loading = false;
             UpdateSummary();
             UpdateStartButton();
@@ -286,27 +312,93 @@ namespace Mw3AdminPanel.Ui
             return numeric;
         }
 
-        void SetAllMaps(bool on)
+        void OnMapToggled(MapTile tile)
         {
-            foreach (MapTile t in _tiles) t.Selected = on;
+            if (_loading) return;
+
+            Profile p = _state.Current;
+            if (tile.Selected)
+            {
+                if (_mode == null) { tile.Selected = false; return; }
+                p.AddMap(tile.Map.Id, _mode.Recipe);
+            }
+            else
+            {
+                p.RemoveMap(tile.Map.Id);
+            }
+
+            RefreshTiles();
             UpdateSummary();
+            _state.RaiseProfileChanged();
         }
 
-        List<MapInfo> SelectedMaps()
+        void SetAllMaps(bool on)
         {
-            var list = new List<MapInfo>();
-            foreach (MapTile t in _tiles) if (t.Selected) list.Add(t.Map);
-            return list;
+            if (_mode == null) return;
+            Profile p = _state.Current;
+
+            if (on)
+            {
+                foreach (MapTile t in _tiles) p.AddMap(t.Map.Id, _mode.Recipe);
+            }
+            else
+            {
+                foreach (MapTile t in _tiles) p.RemoveMap(t.Map.Id);
+            }
+
+            RefreshTiles();
+            UpdateSummary();
+            _state.RaiseProfileChanged();
+        }
+
+        void ApplyModeToWholeRotation()
+        {
+            if (_mode == null) return;
+            Profile p = _state.Current;
+            if (p.Rotation.Count == 0) return;
+
+            p.SetRecipeForAll(_mode.Recipe);
+            RefreshTiles();
+            UpdateSummary();
+            _state.RaiseProfileChanged();
+        }
+
+        /// <summary>Las tarjetas son una vista de la rotacion, no su dueno.</summary>
+        void RefreshTiles()
+        {
+            bool was = _loading;
+            _loading = true;
+
+            Profile p = _state.Current;
+            foreach (MapTile t in _tiles)
+            {
+                t.Selected = p.ContainsMap(t.Map.Id);
+                t.RotationRecipe = p.RecipeOfMap(t.Map.Id);
+                t.RotationCount = p.CountOfMap(t.Map.Id);
+            }
+
+            _loading = was;
         }
 
         void UpdateSummary()
         {
             if (_loading) return;
-            int maps = SelectedMaps().Count;
+
+            Profile p = _state.Current;
+            int entries = p.Rotation.Count;
+
+            var modes = new List<string>();
+            foreach (DsplEntry e in p.Rotation)
+                if (!modes.Contains(e.Recipe)) modes.Add(e.Recipe);
+
             string modeName = _mode != null ? _mode.DisplayName : "(ninguno)";
-            _summary.Text = modeName + "  ·  " + maps + (maps == 1 ? " mapa" : " mapas") +
-                            (maps == 0 ? "   — elige al menos uno" : "");
-            _summary.ForeColor = maps == 0 ? Theme.Danger : Theme.Muted;
+            string text = modeName + "  ·  " + entries +
+                          (entries == 1 ? " entrada en rotacion" : " entradas en rotacion");
+            if (modes.Count > 1) text += "  ·  " + modes.Count + " modos distintos";
+            if (entries == 0) text += "   — marca al menos un mapa";
+
+            _summary.Text = text;
+            _summary.ForeColor = entries == 0 ? Theme.Danger : Theme.Muted;
         }
 
         void UpdateStartButton()
@@ -318,15 +410,18 @@ namespace Mw3AdminPanel.Ui
             _startButton.FlatAppearance.BorderColor = _startButton.BackColor;
         }
 
-        /// <summary>Vuelca lo elegido en la pantalla al perfil activo.</summary>
+        /// <summary>
+        /// Vuelca al perfil SOLO los cuatro ajustes rapidos. La rotacion ya esta
+        /// puesta al dia: se modifica al marcar y desmarcar mapas, no aqui.
+        ///
+        /// Antes este metodo hacia p.Rotation.Clear() y la reconstruia con el
+        /// modo activo, y por eso arrancar desde esta pestana borraba la
+        /// rotacion montada en la pestana Rotacion.
+        /// </summary>
         public void ApplyToProfile()
         {
             if (_mode == null) return;
             Profile p = _state.Current;
-
-            p.Rotation.Clear();
-            foreach (MapInfo m in SelectedMaps())
-                p.Rotation.Add(new DsplEntry(m.Id, _mode.Recipe, 1));
 
             Dictionary<string, string> ov = p.OverridesFor(_mode.Recipe);
             if (_timeLimit.Enabled && _timeLimit.SelectedItem != null)

@@ -21,6 +21,12 @@ namespace Mw3AdminPanel.Ui
             set { _selected = value; Invalidate(); }
         }
 
+        /// <summary>Receta con la que este mapa esta en la rotacion, o null.</summary>
+        public string RotationRecipe { get; set; }
+
+        /// <summary>Cuantas veces aparece en la rotacion.</summary>
+        public int RotationCount { get; set; }
+
         public MapTile(MapInfo map)
         {
             Map = map;

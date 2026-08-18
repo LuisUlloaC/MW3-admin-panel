@@ -113,6 +113,29 @@ namespace Mw3AdminPanel.Tests
                 T.True(p.ContainsMap("MP_DOME"), "encuentra en mayusculas");
                 T.Eq(2, p.RemoveMap("MP_Dome"), "y tambien borra");
             });
+
+            T.Section("Rotacion -- la mixta sobrevive al arranque");
+
+            T.Run("una rotacion de dos modos con pesos llega entera al .dspl", () =>
+            {
+                TestPaths.RequireGame();
+                GameData g = GameData.Load(GameDataTests.MakeFakeGame("rot_mixta"));
+
+                var p = new Profile();
+                p.Name = "mixta";
+                p.BindIp = "192.168.1.1";
+                p.Rotation.Add(new DsplEntry("mp_dome", "TDM_default", 1));
+                p.Rotation.Add(new DsplEntry("mp_carbon", "DOM_default", 3));
+                p.Rotation.Add(new DsplEntry("mp_dome", "DOM_default", 2));
+
+                GeneratedFiles gen = ConfigWriter.Generate(g, p);
+                string[] lines = System.IO.File.ReadAllLines(gen.DsplPath);
+
+                T.Eq(3, lines.Length, "tres entradas en el .dspl");
+                T.Eq("mp_dome,TDM_default,1", lines[0], "primera entrada");
+                T.Eq("mp_carbon,DOM_default,3", lines[1], "segunda entrada, con su peso");
+                T.Eq("mp_dome,DOM_default,2", lines[2], "el mapa repetido con otro modo");
+            });
         }
     }
 }
