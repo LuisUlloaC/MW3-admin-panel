@@ -44,6 +44,18 @@ namespace Mw3AdminPanel.Tests
                 T.Eq("mp_dome", s.CurrentMap, "el mapa se lee igual");
             });
 
+            T.Run("una tabla vacia (Empty) SI trajo la linea de guiones", () =>
+            {
+                ServerStatus s = ServerStatus.Parse(StatusFixtures.Empty);
+                T.True(s.HasTable, "servidor vacio, pero con tabla");
+            });
+
+            T.Run("una respuesta sin tabla (servidor cargando mapa) no la marca como tabla", () =>
+            {
+                ServerStatus s = ServerStatus.Parse("]status\r\nmap: mp_dome\r\n");
+                T.False(s.HasTable, "no llego la linea de guiones");
+            });
+
             T.Run("lee un jugador de la captura real (qport negativo pegado)", () =>
             {
                 ServerStatus s = ServerStatus.Parse(StatusFixtures.OnePlayer);

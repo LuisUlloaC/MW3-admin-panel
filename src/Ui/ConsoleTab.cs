@@ -6,13 +6,13 @@ using Mw3AdminPanel.Core;
 namespace Mw3AdminPanel.Ui
 {
     /// <summary>
-    /// Estado del servidor en marcha.
+    /// Estado del servidor en marcha, en vivo.
     ///
-    /// No hay consola integrada a proposito: se comprobo que este
-    /// iw5mp_server.exe no emite nada por stdout ni responde a rcon, pero abre
-    /// su propia ventana con consola. Aqui se muestra lo que si es util (la
-    /// direccion para conectarse, el estado y el registro de la aplicacion) y
-    /// se ofrece traer esa ventana al frente.
+    /// Muestra la direccion para conectarse, sondea `status` a la ventana
+    /// nativa del servidor cada 5 segundos y pinta el mapa actual y la
+    /// tabla de jugadores conectados, con botones para pasar de mapa,
+    /// reiniciar y expulsar. Para cualquier otro comando sigue estando el
+    /// boton que trae al frente la consola nativa del servidor.
     /// </summary>
     public class ConsoleTab : Panel
     {
@@ -302,7 +302,12 @@ namespace Mw3AdminPanel.Ui
 
             EchoCommandReply(text);
 
-            _status = ServerStatus.Parse(text);
+            // Si la respuesta no trae tabla (el servidor esta cargando mapa,
+            // o la lectura llego antes de que el servidor contestara), se
+            // conserva el estado anterior en vez de borrar la vista: ver
+            // seccion 5.2 de la especificacion.
+            ServerStatus parsed = ServerStatus.Parse(text);
+            if (parsed.HasTable) _status = parsed;
             UpdateLiveView();
         }
 
@@ -364,12 +369,32 @@ namespace Mw3AdminPanel.Ui
             PlayerInfo p = _status.Players[e.RowIndex];
             string shown = Theme.Strip(p.Name);
 
-            DialogResult r = MessageBox.Show(this,
-                "Expulsar a " + shown + " del servidor?",
-                "Expulsar jugador", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-            if (r != DialogResult.Yes) return;
+            // El dialogo modal bombea mensajes: si el sondeo siguiera vivo
+            // podria llegar a mutar las filas de _players (via FillPlayers)
+            // mientras este clic sigue en la pila, lo que revienta el
+            // DataGridView. Se para aqui y se reanuda pase lo que pase con
+            // el dialogo (Si, No, o cerrarlo con la X).
+            StopPolling();
+            try
+            {
+                DialogResult r = MessageBox.Show(this,
+                    "Expulsar a " + shown + " del servidor?",
+                    "Expulsar jugador", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                if (r != DialogResult.Yes) return;
 
-            SendCommand("kick " + p.Name, "Expulsando a " + shown);
+                // MEDIDO: status trunca el nombre a 15 caracteres exactos
+                // (ver StatusFixtures.NameTruncated), asi que con nombres
+                // mas largos este comando manda un nombre que el servidor
+                // no tiene y el kick no hace nada. Alternativa candidata:
+                // "clientkick " + p.Num (PlayerInfo.Num ya esta disponible
+                // para eso), pero no esta medida contra el servidor real
+                // todavia.
+                SendCommand("kick " + p.Name, "Expulsando a " + shown);
+            }
+            finally
+            {
+                StartPolling();
+            }
         }
 
         void FillPlayers()
@@ -390,6 +415,13 @@ namespace Mw3AdminPanel.Ui
         {
             _poll.Stop();
             _read.Stop();
+
+            // Si un comando quedo armado para volcar su respuesta al
+            // registro (ver SendCommand/EchoCommandReply) y el sondeo se
+            // para antes de que lleguen los 700 ms, no queda vivo para
+            // volcar de golpe, al reanudar, todo lo que el servidor haya
+            // escrito entretanto.
+            _echoFrom = -1;
         }
 
         /// <summary>

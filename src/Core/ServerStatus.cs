@@ -49,6 +49,15 @@ namespace Mw3AdminPanel.Core
         public string CurrentMap = "";
         public readonly List<PlayerInfo> Players = new List<PlayerInfo>();
 
+        /// <summary>
+        /// Si el texto traia la linea de guiones de la tabla de `status`.
+        /// Cuando el servidor esta cargando mapa (o la lectura llega antes de
+        /// que conteste), la respuesta no trae tabla: aqui queda en falso
+        /// para que el que llama sepa distinguirlo de un servidor vacio
+        /// (que SI trae tabla, solo que sin filas).
+        /// </summary>
+        public bool HasTable;
+
         static readonly Regex AddressPattern =
             new Regex(@"\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}:\d+", RegexOptions.Compiled);
 
@@ -77,6 +86,7 @@ namespace Mw3AdminPanel.Core
             List<int[]> cols = Columns(lines[dashRow]);
             if (cols.Count < 6) return result;   // num, score, ping, guid, name, lastmsg
 
+            result.HasTable = true;
             for (int i = dashRow + 1; i < lines.Length; i++)
             {
                 string line = lines[i];
