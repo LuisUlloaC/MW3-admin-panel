@@ -1,4 +1,5 @@
 using System.IO;
+using System.Reflection;
 using System.Text;
 using System.Web.Script.Serialization;
 
@@ -33,6 +34,36 @@ namespace Mw3AdminPanel.Core
             string text = File.ReadAllText(path, Encoding.UTF8);
             if (text.Trim().Length == 0) return null;
             return Read<T>(text);
+        }
+
+        /// <summary>
+        /// Lee un JSON de disco y, si no esta, de la copia incrustada en el
+        /// ejecutable. El archivo de disco manda: asi se puede corregir un
+        /// nombre sin recompilar, y a la vez el .exe suelto funciona solo.
+        /// </summary>
+        public static T ReadFileOrEmbedded<T>(string path, string resourceName) where T : class
+        {
+            try
+            {
+                T fromDisk = ReadFile<T>(path);
+                if (fromDisk != null) return fromDisk;
+            }
+            catch { /* si el archivo de disco esta corrupto probamos con el incrustado */ }
+
+            try
+            {
+                using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(resourceName))
+                {
+                    if (s == null) return null;
+                    using (var reader = new StreamReader(s, Encoding.UTF8))
+                    {
+                        string text = reader.ReadToEnd();
+                        if (text.Trim().Length == 0) return null;
+                        return Read<T>(text);
+                    }
+                }
+            }
+            catch { return null; }
         }
 
         public static void WriteFile(string path, object value)
