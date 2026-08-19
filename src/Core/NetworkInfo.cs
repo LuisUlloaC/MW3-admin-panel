@@ -25,6 +25,9 @@ namespace Mw3AdminPanel.Core
 
     public static class NetworkInfo
     {
+        /// <summary>Nota de un adaptador que anuncia IP pero esta caido.</summary>
+        public const string NoteDisconnected = "adaptador desconectado";
+
         static readonly string[] VirtualHints =
         {
             "vpn", "tap", "tun", "openvpn", "wireguard", "hamachi",
@@ -79,7 +82,7 @@ namespace Mw3AdminPanel.Core
                     else if (!up)
                     {
                         a.SuitableForLan = false;
-                        a.Note = "adaptador desconectado";
+                        a.Note = NoteDisconnected;
                     }
                     else
                     {

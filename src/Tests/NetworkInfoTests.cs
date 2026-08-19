@@ -37,14 +37,20 @@ namespace Mw3AdminPanel.Tests
 
             T.Run("una 192.168.* activa es apta", () =>
             {
+                // Esta maquina puede tener varios adaptadores 192.168.*, algunos
+                // caidos (cable desenchufado, adaptador deshabilitado). Un
+                // adaptador caido se salta a proposito: NO debe ser apto, y ya
+                // lo comprueba su propia regla de clasificacion en NetworkInfo.
+                // Aqui solo interesa que uno que SI esta activo se considere apto.
                 bool found = false;
                 foreach (NetAdapter a in NetworkInfo.List())
                 {
                     if (!a.Ip.StartsWith("192.168.")) continue;
+                    if (a.Note == NetworkInfo.NoteDisconnected) continue;
                     found = true;
                     T.True(a.SuitableForLan, a.Ip + " debe ser apta");
                 }
-                if (!found) T.Skip("esta maquina no tiene una IP 192.168.*");
+                if (!found) T.Skip("esta maquina no tiene una IP 192.168.* activa");
             });
 
             T.Run("las aptas se ordenan antes que las no aptas", () =>
