@@ -107,6 +107,83 @@ namespace Mw3AdminPanel.Tests
                 T.False(GameData.LooksLikeGameRoot(TestPaths.Temp), "la carpeta temporal no es MW3");
                 T.Throws(() => GameData.Load(TestPaths.Temp), "Load sobre una carpeta cualquiera");
             });
+
+            T.Section("Json -- respaldo incrustado (exe portable sin data/)");
+
+            T.Run("sin archivo en disco, ReadFileOrEmbedded trae el contenido incrustado de maps.json", () =>
+            {
+                string rutaInexistente = Path.Combine(TestPaths.Temp, "no_existe_" + System.Guid.NewGuid() + ".json");
+                MapsFile mf = Json.ReadFileOrEmbedded<MapsFile>(rutaInexistente, "maps.json");
+                T.True(mf != null, "se cargo la copia incrustada");
+                T.True(mf.maps != null, "el diccionario de mapas no es null");
+                MapMeta dome;
+                T.True(mf.maps.TryGetValue("mp_dome", out dome), "mp_dome esta en la copia incrustada");
+                T.Eq("Dome", dome.name, "nombre de mp_dome en la copia incrustada");
+            });
+
+            T.Run("una ruta de archivo inexistente no devuelve null: cae al recurso incrustado", () =>
+            {
+                string rutaInexistente = Path.Combine(TestPaths.Temp, "carpeta_que_no_existe_" + System.Guid.NewGuid(), "maps.json");
+                MapsFile mf = Json.ReadFileOrEmbedded<MapsFile>(rutaInexistente, "maps.json");
+                T.True(mf != null, "no devolvio null pese a que el archivo no existe");
+            });
+
+            T.Run("si el archivo de disco existe, gana sobre el recurso incrustado", () =>
+            {
+                string ruta = Path.Combine(TestPaths.Temp, "maps_disco_" + System.Guid.NewGuid() + ".json");
+                try
+                {
+                    File.WriteAllText(ruta,
+                        "{ \"maps\": { \"mp_dome\": { \"name\": \"DomeDeDisco\", \"thumb\": \"dome.gif\" } } }");
+
+                    MapsFile mf = Json.ReadFileOrEmbedded<MapsFile>(ruta, "maps.json");
+                    T.True(mf != null, "se cargo el archivo de disco");
+                    T.Eq("DomeDeDisco", mf.maps["mp_dome"].name, "el archivo de disco manda sobre el incrustado");
+                }
+                finally
+                {
+                    if (File.Exists(ruta)) File.Delete(ruta);
+                }
+            });
+
+            T.Run("un archivo de disco presente pero mal formado no cae en silencio al incrustado", () =>
+            {
+                string ruta = Path.Combine(TestPaths.Temp, "maps_corrupto_" + System.Guid.NewGuid() + ".json");
+                try
+                {
+                    File.WriteAllText(ruta, "{ esto no es json valido ][");
+
+                    T.Throws(() => Json.ReadFileOrEmbedded<MapsFile>(ruta, "maps.json"),
+                        "un JSON de disco mal formado debe lanzar, no caer en silencio a la copia incrustada");
+                }
+                finally
+                {
+                    if (File.Exists(ruta)) File.Delete(ruta);
+                }
+            });
+
+            T.Run("un archivo de disco presente pero vacio no cae en silencio al incrustado", () =>
+            {
+                string ruta = Path.Combine(TestPaths.Temp, "maps_vacio_" + System.Guid.NewGuid() + ".json");
+                try
+                {
+                    File.WriteAllText(ruta, "   ");
+
+                    T.Throws(() => Json.ReadFileOrEmbedded<MapsFile>(ruta, "maps.json"),
+                        "un archivo de disco vacio debe lanzar, no caer en silencio a la copia incrustada");
+                }
+                finally
+                {
+                    if (File.Exists(ruta)) File.Delete(ruta);
+                }
+            });
+
+            T.Run("pedir un recurso incrustado que no existe devuelve null y no lanza", () =>
+            {
+                string rutaInexistente = Path.Combine(TestPaths.Temp, "no_existe_" + System.Guid.NewGuid() + ".json");
+                MapsFile mf = Json.ReadFileOrEmbedded<MapsFile>(rutaInexistente, "recurso_que_no_existe.json");
+                T.True(mf == null, "no hay recurso con ese nombre, debe devolver null");
+            });
         }
     }
 }

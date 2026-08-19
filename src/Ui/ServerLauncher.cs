@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Text;
 using System.Windows.Forms;
 using Mw3AdminPanel.Core;
@@ -24,6 +25,8 @@ namespace Mw3AdminPanel.Ui
                                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
+
+            if (!CheckNoOtherServer(state, owner)) return;
 
             if (!CheckPort(state, owner)) return;
 
@@ -62,6 +65,42 @@ namespace Mw3AdminPanel.Ui
 
             state.SaveProfiles();
             state.RaiseServerStateChanged();
+        }
+
+        /// <summary>
+        /// Dos servidores a la vez no se llevan bien: pelean por el puerto (el
+        /// segundo se mueve solo sin decirlo) y los dos escriben en el mismo
+        /// scripts/games_mp.log, asi que la vista en vivo no sabria de cual
+        /// habla. Mejor pararlo antes.
+        /// </summary>
+        static bool CheckNoOtherServer(AppState state, Control owner)
+        {
+            Process[] others;
+            try { others = Process.GetProcessesByName("iw5mp_server"); }
+            catch { return true; }
+
+            if (others.Length == 0) return true;
+
+            // Boton por defecto Cancelar (Button3), no Si: un Enter
+            // distraido no puede matar una partida en curso.
+            DialogResult r = MessageBox.Show(owner,
+                "Ya hay " + others.Length + " servidor(es) de MW3 en marcha.\n\n" +
+                "Dos servidores a la vez se pisan el puerto y se mezclan en el " +
+                "registro de partidas.\n\n" +
+                "Quieres cerrarlos antes de arrancar este?\n" +
+                "(Si eliges No, se arranca igualmente.)",
+                "Ya hay un servidor abierto", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button3);
+
+            if (r == DialogResult.Cancel) return false;
+            if (r == DialogResult.No) return true;
+
+            foreach (Process p in others)
+            {
+                try { p.Kill(); p.WaitForExit(4000); }
+                catch { }
+            }
+            return true;
         }
 
         static bool CheckPort(AppState state, Control owner)

@@ -101,7 +101,7 @@ namespace Mw3AdminPanel.Core
             Dictionary<string, MapMeta> meta = null;
             try
             {
-                MapsFile mf = Json.ReadFile<MapsFile>(AppPaths.MapsFile);
+                MapsFile mf = Json.ReadFileOrEmbedded<MapsFile>(AppPaths.MapsFile, "maps.json");
                 if (mf != null) meta = mf.maps;
             }
             catch { /* si maps.json esta corrupto seguimos con nombres internos */ }

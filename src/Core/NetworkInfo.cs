@@ -25,11 +25,80 @@ namespace Mw3AdminPanel.Core
 
     public static class NetworkInfo
     {
+        /// <summary>Nota de un adaptador que anuncia IP pero esta caido.</summary>
+        public const string NoteDisconnected = "adaptador desconectado";
+
         static readonly string[] VirtualHints =
         {
             "vpn", "tap", "tun", "openvpn", "wireguard", "hamachi",
             "radmin", "zerotier", "virtualbox", "vmware", "hyper-v", "loopback"
         };
+
+        /// <summary>Nota de un adaptador Bluetooth: nunca sirve para hospedar.</summary>
+        public const string NoteBluetooth = "adaptador bluetooth, no sirve para hospedar";
+
+        static readonly string[] BluetoothHints = { "bluetooth" };
+
+        /// <summary>
+        /// Clasifica una interfaz a partir de sus datos crudos. Pura y sin
+        /// tocar la maquina, para poder probarla con casos inventados.
+        /// </summary>
+        public static NetAdapter Classify(string name, string description, string ip,
+                                          bool isUp, bool isLoopback)
+        {
+            string haystack = (name + " " + description).ToLowerInvariant();
+
+            bool isVirtual = false;
+            foreach (string hint in VirtualHints)
+            {
+                if (!haystack.Contains(hint)) continue;
+                isVirtual = true;
+                break;
+            }
+
+            bool isBluetooth = false;
+            foreach (string hint in BluetoothHints)
+            {
+                if (!haystack.Contains(hint)) continue;
+                isBluetooth = true;
+                break;
+            }
+
+            var a = new NetAdapter();
+            a.Name = name;
+            a.Ip = ip;
+            a.Virtual = isVirtual;
+
+            if (isBluetooth)
+            {
+                // Gana sobre APIPA o caido: el motivo que ve el usuario debe
+                // ser el de verdad, no una coincidencia de la IP.
+                a.SuitableForLan = false;
+                a.Note = NoteBluetooth;
+            }
+            else if (isLoopback || ip.StartsWith("127."))
+            {
+                a.SuitableForLan = false;
+                a.Note = "bucle local, solo esta maquina";
+            }
+            else if (ip.StartsWith("169.254."))
+            {
+                a.SuitableForLan = false;
+                a.Note = "sin direccion valida (APIPA)";
+            }
+            else if (!isUp)
+            {
+                a.SuitableForLan = false;
+                a.Note = NoteDisconnected;
+            }
+            else
+            {
+                a.SuitableForLan = true;
+                a.Note = null;
+            }
+
+            return a;
+        }
 
         /// <summary>
         /// Interfaces IPv4 de la maquina.
@@ -46,48 +115,12 @@ namespace Mw3AdminPanel.Core
             {
                 bool up = ni.OperationalStatus == OperationalStatus.Up;
                 bool isLoopback = ni.NetworkInterfaceType == NetworkInterfaceType.Loopback;
-                string haystack = (ni.Name + " " + ni.Description).ToLowerInvariant();
-
-                bool isVirtual = false;
-                foreach (string hint in VirtualHints)
-                {
-                    if (!haystack.Contains(hint)) continue;
-                    isVirtual = true;
-                    break;
-                }
 
                 foreach (UnicastIPAddressInformation ua in ni.GetIPProperties().UnicastAddresses)
                 {
                     if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
 
-                    string ip = ua.Address.ToString();
-                    var a = new NetAdapter();
-                    a.Name = ni.Name;
-                    a.Ip = ip;
-                    a.Virtual = isVirtual;
-
-                    if (isLoopback || ip.StartsWith("127."))
-                    {
-                        a.SuitableForLan = false;
-                        a.Note = "bucle local, solo esta maquina";
-                    }
-                    else if (ip.StartsWith("169.254."))
-                    {
-                        a.SuitableForLan = false;
-                        a.Note = "sin direccion valida (APIPA)";
-                    }
-                    else if (!up)
-                    {
-                        a.SuitableForLan = false;
-                        a.Note = "adaptador desconectado";
-                    }
-                    else
-                    {
-                        a.SuitableForLan = true;
-                        a.Note = null;
-                    }
-
-                    result.Add(a);
+                    result.Add(Classify(ni.Name, ni.Description, ua.Address.ToString(), up, isLoopback));
                 }
             }
 
@@ -109,6 +142,41 @@ namespace Mw3AdminPanel.Core
             foreach (NetAdapter a in List())
                 if (a.SuitableForLan) return a;
             return null;
+        }
+
+        /// <summary>
+        /// Puertos que el cliente escanea al abrir la pestana LAN de la lista
+        /// de servidores.
+        ///
+        /// MEDIDO el 2026-08-18 con escuchas UDP en 42 puertos mientras se
+        /// pulsaba "LAN" en el juego: `iw5mp.exe` emite por DIFUSION un paquete
+        /// de 8 bytes -- los caracteres "LOOP" mas cuatro de marca de tiempo --
+        /// a los once puertos 27017, 27018, ... 27027. A ningun otro.
+        ///
+        /// El servidor contesta a ese mismo paquete "LOOP" (516 bytes con
+        /// nombre, mapa y modo) por el puerto que se le pasa en
+        /// `net_masterServerPort`, y solo por ese. La propia TeknoMW3.dll lo
+        /// llama asi al arrancar:
+        ///
+        ///   Query port (net_masterServerPort): 27016 (you need to NAT this
+        ///   one out in order to make your server visible online)
+        ///
+        /// Por tanto un servidor cuyo `net_masterServerPort` caiga fuera de
+        /// 27017-27027 funciona perfectamente y admite `connect ip:puerto`,
+        /// pero es INVISIBLE en la lista del juego: nadie le pregunta nunca.
+        /// Ese era el valor 27016 que documentaba `admin/server.cfg`, heredado
+        /// del MW3 original de Steam, donde significaba otra cosa.
+        /// </summary>
+        public const int LanScanFirstPort = 27017;
+        public const int LanScanLastPort = 27027;
+
+        /// <summary>
+        /// Si un servidor que anuncia por este puerto aparecera en la pestana
+        /// LAN del juego.
+        /// </summary>
+        public static bool IsLanVisiblePort(int port)
+        {
+            return port >= LanScanFirstPort && port <= LanScanLastPort;
         }
 
         public static bool IsUdpPortFree(int port)

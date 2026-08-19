@@ -133,6 +133,13 @@ namespace Mw3AdminPanel.Ui
             _tabs.AddTab("Servidor", _server);
             _tabs.AddTab("Estado", _console);
 
+            _play.EditRotationRequested += () => _tabs.SelectedIndex = 1;
+
+            // La pestana Estado es la unica que sondea el servidor: que lo haga
+            // solo cuando se la esta mirando.
+            _tabs.SelectedChanged += i => _console.SetTabVisible(i == 4);
+            _console.SetTabVisible(_tabs.SelectedIndex == 4);
+
             var host = new Panel();
             host.Dock = DockStyle.Fill;
             host.Padding = new Padding(10, 8, 10, 8);

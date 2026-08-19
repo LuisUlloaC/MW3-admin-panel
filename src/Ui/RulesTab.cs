@@ -56,7 +56,7 @@ namespace Mw3AdminPanel.Ui
         {
             try
             {
-                PresetsFile f = Json.ReadFile<PresetsFile>(AppPaths.PresetsFile);
+                PresetsFile f = Json.ReadFileOrEmbedded<PresetsFile>(AppPaths.PresetsFile, "presets.json");
                 if (f != null && f.presets != null) _presets = f.presets;
             }
             catch { _presets = new List<RulePreset>(); }

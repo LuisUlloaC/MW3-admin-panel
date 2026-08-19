@@ -21,6 +21,23 @@ namespace Mw3AdminPanel.Ui
             set { _selected = value; Invalidate(); }
         }
 
+        string _rotationRecipe;
+        int _rotationCount;
+
+        /// <summary>Receta con la que este mapa esta en la rotacion, o null.</summary>
+        public string RotationRecipe
+        {
+            get { return _rotationRecipe; }
+            set { if (_rotationRecipe != value) { _rotationRecipe = value; Invalidate(); } }
+        }
+
+        /// <summary>Cuantas veces aparece en la rotacion.</summary>
+        public int RotationCount
+        {
+            get { return _rotationCount; }
+            set { if (_rotationCount != value) { _rotationCount = value; Invalidate(); } }
+        }
+
         public MapTile(MapInfo map)
         {
             Map = map;
@@ -94,6 +111,24 @@ namespace Mw3AdminPanel.Ui
             using (var fg = new SolidBrush(_selected ? Color.FromArgb(24, 20, 10) : Theme.Fg))
                 g.DrawString(Map.DisplayName, _selected ? Theme.Bold : Theme.Base, fg, strip, nameFmt);
 
+            // Etiqueta con el modo REAL de la entrada, no con el modo activo de
+            // la pestana: asi una rotacion mixta se lee de un vistazo.
+            if (_selected && !string.IsNullOrEmpty(RotationRecipe))
+            {
+                string tag = ShortRecipe(RotationRecipe);
+                if (RotationCount > 1) tag += " x" + RotationCount;
+
+                SizeF size = g.MeasureString(tag, Theme.Bold);
+                var box = new Rectangle(4, 4, (int)size.Width + 10, (int)size.Height + 4);
+
+                using (var bg = new SolidBrush(Color.FromArgb(220, 18, 19, 22)))
+                    g.FillRectangle(bg, box);
+                using (var pen = new Pen(Theme.Accent))
+                    g.DrawRectangle(pen, box);
+                using (var fg = new SolidBrush(Theme.Accent))
+                    g.DrawString(tag, Theme.Bold, fg, box.X + 5, box.Y + 2);
+            }
+
             Color border = _selected ? Theme.Accent : (_hover ? Theme.Line : Color.FromArgb(40, 42, 48));
             using (var pen = new Pen(border, _selected ? 2f : 1f))
                 g.DrawRectangle(pen, full);
@@ -103,6 +138,13 @@ namespace Mw3AdminPanel.Ui
         {
             if (disposing && _thumb != null) { _thumb.Dispose(); _thumb = null; }
             base.Dispose(disposing);
+        }
+
+        /// <summary>"TDM_default" -> "TDM". Lo que cabe en la esquina.</summary>
+        public static string ShortRecipe(string recipe)
+        {
+            int i = recipe.IndexOf('_');
+            return i > 0 ? recipe.Substring(0, i) : recipe;
         }
     }
 

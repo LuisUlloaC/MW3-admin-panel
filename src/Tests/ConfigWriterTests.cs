@@ -257,6 +257,36 @@ namespace Mw3AdminPanel.Tests
                 T.True(File.Exists(gen.DsplPath), "el archivo se creo");
             });
 
+            T.Run("un puerto de visibilidad fuera del rango escaneado avisa", () =>
+            {
+                TestPaths.RequireGame();
+                GameData g = GameData.Load(GameDataTests.MakeFakeGame("cw_visible"));
+                Profile p = SampleProfile();
+                p.MasterPort = 27016;                       // el valor roto de antes
+                Validation v = ConfigWriter.Validate(g, p);
+                T.True(v.Ok, "sigue pudiendose arrancar");
+                bool avisa = false;
+                foreach (string w in v.Warnings)
+                    if (w.Contains("el juego solo busca")) avisa = true;
+                T.True(avisa, "debe avisar de que no saldra en la lista: " +
+                              string.Join(" | ", v.Warnings.ToArray()));
+            });
+
+            // Se comprueba solo la ausencia del aviso de RANGO. El otro aviso
+            // que menciona la lista -- "el puerto ya esta ocupado" -- depende de
+            // que haya o no un servidor corriendo en esta maquina, y una prueba
+            // no puede depender de eso.
+            T.Run("con el puerto de visibilidad correcto no avisa del rango", () =>
+            {
+                TestPaths.RequireGame();
+                GameData g = GameData.Load(GameDataTests.MakeFakeGame("cw_visible_ok"));
+                Profile p = SampleProfile();
+                p.MasterPort = NetworkInfo.LanScanFirstPort;
+                Validation v = ConfigWriter.Validate(g, p);
+                foreach (string w in v.Warnings)
+                    T.False(w.Contains("el juego solo busca"), "sin aviso de rango: " + w);
+            });
+
             T.Run("CleanUp borra lo generado y deja los originales", () =>
             {
                 TestPaths.RequireGame();

@@ -218,7 +218,7 @@ después desde la pestaña Servidor.
 | `Profile` | Modelo del perfil; serialización JSON | — |
 | `ConfigWriter` | Perfil → `lan_*.dsr` + `lan_*.dspl` + `lan_*.cfg` | `DsrFile`, `DsplFile`, `Profile` |
 | `NetworkInfo` | Enumerar interfaces; clasificar aptas/no aptas para LAN; probar puertos | SO |
-| `ServerRunner` | Lanzar/detener `iw5mp_server.exe`; capturar salida; enviar comandos | `ConfigWriter`, `NetworkInfo` |
+| `ServerRunner` | Lanzar/detener `iw5mp_server.exe`; leer y escribir su ventana nativa | `ConfigWriter`, `NetworkInfo` |
 | `MessagesFile` | Leer/escribir `CODMW3Massages.ini` | — |
 
 La capa de interfaz (5 pestañas) solo presenta y delega. Ningún módulo de
@@ -293,6 +293,14 @@ descartaron:
 | `getstatus` y `getinfo` (consulta sin contraseña) en los mismos puertos | **Sin respuesta** en todos |
 | Lanzar sin ocultar la ventana | **Abre su propia ventana nativa**, `Call of Duty®: Modern Warfare® 3 Dedicated Server`, con consola y línea de comandos |
 
+> **Corregido el 2026-08-18.** Las tres medidas de esta tabla siguen siendo
+> ciertas, pero la conclusión que se sacó de ellas —«no se puede controlar el
+> servidor»— era demasiado amplia. El servidor no habla ni rcon ni el protocolo
+> de Quake ni el de Steam, pero su ventana tiene dos controles `Edit` estándar
+> que se leen con `WM_GETTEXT` y se escriben con `WM_CHAR`. Por ahí funcionan
+> `status`, `map_rotate`, `map_restart` y `kick`. Ver
+> `2026-08-18-rotacion-unica-y-consola-en-vivo-design.md`, sección 3.
+
 Una consola integrada habría sido una caja vacía y muda. Así que el servidor se
 lanza **con su ventana visible**, que es además el flujo que describen las
 instrucciones originales de esta compilación (*"introduzca en la LÍNEA DE
@@ -324,7 +332,8 @@ compilación no responde: no se deja código muerto.
                 +set net_ip <ip> +set net_port <puerto>
                 +set sv_config "lan_<perfil>.cfg"
                 +start_map_rotate
-4. Vigilar    Capturar stdout/stderr -> pestaña Consola.
+4. Vigilar    Leer y escribir los controles `Edit` de la ventana nativa del
+              servidor -> pestaña Estado.
 5. Informar   Mostrar "connect <ip>:<puerto>".
 ```
 
@@ -393,8 +402,9 @@ modos y confirmar que arranca y que un cliente entra.
 
 - ~~Puerto de conexión sin confirmar~~ — **cerrado**: es `net_port`, 27015
   (sección 7).
-- ~~Comportamiento con `stdout` redirigido~~ — **cerrado**: no emite nada, y
-  tampoco responde a rcon. El diseño de la pestaña 5 se rehizo en consecuencia.
+- ~~Comportamiento con `stdout` redirigido~~ — **cerrado**: no emite nada por
+  ahí, pero sí a su propia ventana, que se lee y se escribe. La consola en vivo
+  existe desde el 2026-08-18.
 - **Nombres comerciales de los mapas menos comunes.** Los de `data/maps.json`
   para el contenido descargable y los mapas de Spec-Ops son de memoria, no
   verificados contra el juego. Es puramente cosmético y se corrige editando ese
