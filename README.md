@@ -26,7 +26,7 @@ solo usa .NET Framework, presente en cualquier Windows 7/10/11.
 | **Rotación** | Mezclar modos y mapas con pesos. Importa tus `.dspl` antiguos. |
 | **Reglas** | Las 176 opciones del modo: armas, perks, killstreaks, accesorios. Con presets. |
 | **Servidor** | Nombre con colores, plazas, contraseñas, red y mensajes automáticos. |
-| **Estado** | El servidor en vivo: mapa y modo actuales, quién está jugando, y botones para pasar de mapa, reiniciar o expulsar. |
+| **Estado** | El servidor en vivo: mapa actual, cuántos están jugando de cuántas plazas, y botones para pasar de mapa, reiniciar o expulsar a alguien. |
 
 ## Perfiles
 
