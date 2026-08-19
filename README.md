@@ -67,6 +67,26 @@ build.bat
 
 Genera `bin\MW3AdminPanel.exe` y `bin\MW3AdminPanel.Tests.exe`.
 
+## El icono
+
+`assets\icono.ico` — «MW3» en el ámbar del tema (`#D69A2E`) sobre el fondo
+oscuro (`#141518`), en ocho resoluciones de 16 a 256 píxeles. `build.bat` lo
+incrusta en el `.exe` con `-win32icon`, y la ventana lo saca del propio
+ejecutable, así que el icono del Explorador, el de la barra de tareas y el de
+la barra de título son siempre el mismo archivo.
+
+No es un binario caído del cielo: lo genera `assets\generar-icono.ps1`, que
+toma los colores directamente del tema. Si cambias `Theme.Accent`, ejecuta el
+script y el icono te sigue:
+
+```
+powershell -ExecutionPolicy Bypass -File assets\generar-icono.ps1
+```
+
+Por debajo de 32 píxeles el icono se dibuja sin borde y con las letras más
+grandes: con borde, «MW3» se vuelve ilegible justo en los tamaños que más se
+ven. Está comentado en el script.
+
 ## Pruebas
 
 ```

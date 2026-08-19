@@ -35,6 +35,14 @@ namespace Mw3AdminPanel.Ui
             MinimumSize = new Size(1000, 680);
             Size = new Size(1180, 800);
 
+            // El icono se saca del propio ejecutable, donde lo mete build.bat
+            // con -win32icon. Asi no hay dos copias que se puedan desincronizar:
+            // el que se ve en la ventana y en la barra de tareas es el mismo que
+            // se ve en el Explorador. Si fallara, la ventana se queda con el
+            // icono generico de siempre, que no es motivo para no arrancar.
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
+            catch { }
+
             BuildHeader();
             BuildTabs();
             BuildStatusBar();

@@ -20,7 +20,7 @@ if errorlevel 1 goto :error
 if not exist "%ROOT%src\Program.cs" goto :done
 
 echo [2/2] Compilando aplicacion...
-"%CSC%" -nologo -out:"%BIN%\MW3AdminPanel.exe" -target:winexe %REFS% %DATARES% "%ROOT%src\Core\*.cs" "%ROOT%src\Ui\*.cs" "%ROOT%src\Program.cs"
+"%CSC%" -nologo -out:"%BIN%\MW3AdminPanel.exe" -target:winexe %REFS% %DATARES% -win32icon:"%ROOT%assets\icono.ico" "%ROOT%src\Core\*.cs" "%ROOT%src\Ui\*.cs" "%ROOT%src\Program.cs"
 if errorlevel 1 goto :error
 
 :done
