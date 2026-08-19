@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Reflection;
 using System.Text;
@@ -40,17 +41,29 @@ namespace Mw3AdminPanel.Core
         /// Lee un JSON de disco y, si no esta, de la copia incrustada en el
         /// ejecutable. El archivo de disco manda: asi se puede corregir un
         /// nombre sin recompilar, y a la vez el .exe suelto funciona solo.
-        /// Ojo: si el archivo de disco EXISTE pero esta mal formado, el error
-        /// de ReadFile sube tal cual (no se traga aqui) para que el llamador
-        /// se entere; solo la AUSENCIA del archivo cae al incrustado en
-        /// silencio. Si se tragara aqui, una edicion a mano con un JSON roto
-        /// pareceria aplicada cuando en realidad el programa esta usando la
-        /// copia vieja incrustada.
+        /// Hay tres situaciones distintas:
+        /// - El archivo NO EXISTE: cae al incrustado en silencio. Es el caso
+        ///   normal del .exe suelto sin data/ al lado, y el motivo de existir
+        ///   de este metodo.
+        /// - El archivo EXISTE y tiene contenido util: gana el disco.
+        /// - El archivo EXISTE pero no sirve (vacio o mal formado): NO cae al
+        ///   incrustado. La excepcion (mal formado) o la que se lanza aqui
+        ///   (vacio) sube tal cual al llamador, que ya sabe degradar de forma
+        ///   VISIBLE (GameData cae a nombres internos, RulesTab a lista
+        ///   vacia). Si se tragara aqui, un archivo vaciado o roto por
+        ///   accidente (un editor que trunca al guardar, un guardado a
+        ///   medias) pareceria seguir aplicado cuando en realidad el
+        ///   programa esta usando la copia vieja incrustada.
         /// </summary>
         public static T ReadFileOrEmbedded<T>(string path, string resourceName) where T : class
         {
-            T fromDisk = ReadFile<T>(path);
-            if (fromDisk != null) return fromDisk;
+            if (File.Exists(path))
+            {
+                T fromDisk = ReadFile<T>(path);
+                if (fromDisk != null) return fromDisk;
+                throw new InvalidOperationException(
+                    "el archivo existe pero no tiene contenido util (vacio o en blanco): " + path);
+            }
 
             try
             {
