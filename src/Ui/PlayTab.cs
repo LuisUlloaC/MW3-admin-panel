@@ -45,11 +45,21 @@ namespace Mw3AdminPanel.Ui
 
         void OnProfileChanged()
         {
-            // Puede venir de la pestana Rotacion. Si el evento lo disparo esta
-            // misma pestana, _loading corta la reentrada.
+            // Puede venir de la pestana Rotacion. Cuando esta misma pestana es
+            // la que dispara el evento (via RaiseProfileChangedQuietly), ya
+            // esta al dia y _loading corta la reentrada.
             if (_loading) return;
             RefreshTiles();
             UpdateSummary();
+        }
+
+        /// <summary>Avisa del cambio sin recibir el eco: esta pestana ya esta al dia.</summary>
+        void RaiseProfileChangedQuietly()
+        {
+            bool was = _loading;
+            _loading = true;
+            try { _state.RaiseProfileChanged(); }
+            finally { _loading = was; }
         }
 
         void RaiseEditRotation()
@@ -329,7 +339,7 @@ namespace Mw3AdminPanel.Ui
 
             RefreshTiles();
             UpdateSummary();
-            _state.RaiseProfileChanged();
+            RaiseProfileChangedQuietly();
         }
 
         void SetAllMaps(bool on)
@@ -348,7 +358,7 @@ namespace Mw3AdminPanel.Ui
 
             RefreshTiles();
             UpdateSummary();
-            _state.RaiseProfileChanged();
+            RaiseProfileChangedQuietly();
         }
 
         void ApplyModeToWholeRotation()
@@ -360,7 +370,7 @@ namespace Mw3AdminPanel.Ui
             p.SetRecipeForAll(_mode.Recipe);
             RefreshTiles();
             UpdateSummary();
-            _state.RaiseProfileChanged();
+            RaiseProfileChangedQuietly();
         }
 
         /// <summary>Las tarjetas son una vista de la rotacion, no su dueno.</summary>
