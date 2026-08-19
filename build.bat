@@ -6,6 +6,11 @@ set BIN=%ROOT%bin
 if not exist "%BIN%" mkdir "%BIN%"
 
 set REFS=-r:System.dll -r:System.Core.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll -r:System.Web.Extensions.dll
+
+rem Copia de respaldo para el .exe suelto (ver Json.ReadFileOrEmbedded). Si
+rem borras data\maps.json o data\presets.json, csc.exe falla con
+rem "error CS1566: Error reading resource file": esos dos archivos tienen
+rem que existir siempre para poder compilar.
 set DATARES=-resource:"%ROOT%data\maps.json",maps.json -resource:"%ROOT%data\presets.json",presets.json
 
 echo [1/2] Compilando pruebas...

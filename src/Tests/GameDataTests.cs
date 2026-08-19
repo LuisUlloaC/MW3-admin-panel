@@ -146,6 +146,22 @@ namespace Mw3AdminPanel.Tests
                 }
             });
 
+            T.Run("un archivo de disco presente pero mal formado no cae en silencio al incrustado", () =>
+            {
+                string ruta = Path.Combine(TestPaths.Temp, "maps_corrupto_" + System.Guid.NewGuid() + ".json");
+                try
+                {
+                    File.WriteAllText(ruta, "{ esto no es json valido ][");
+
+                    T.Throws(() => Json.ReadFileOrEmbedded<MapsFile>(ruta, "maps.json"),
+                        "un JSON de disco mal formado debe lanzar, no caer en silencio a la copia incrustada");
+                }
+                finally
+                {
+                    if (File.Exists(ruta)) File.Delete(ruta);
+                }
+            });
+
             T.Run("pedir un recurso incrustado que no existe devuelve null y no lanza", () =>
             {
                 string rutaInexistente = Path.Combine(TestPaths.Temp, "no_existe_" + System.Guid.NewGuid() + ".json");
