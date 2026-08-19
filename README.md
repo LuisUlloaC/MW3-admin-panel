@@ -73,8 +73,36 @@ Genera `bin\MW3AdminPanel.exe` y `bin\MW3AdminPanel.Tests.exe`.
 bin\MW3AdminPanel.Tests.exe
 ```
 
-108 pruebas. Se ejecutan contra los archivos reales del juego; si no encuentra la
+110 pruebas. Se ejecutan contra los archivos reales del juego; si no encuentra la
 instalación, las que dependen de ella se marcan como omitidas en vez de fallar.
+
+## Publicar una versión
+
+Hay un flujo de trabajo de GitHub Actions en `.github\workflows\release.yml` que
+se dispara al subir una **etiqueta que empiece por `v`**:
+
+```
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+Eso compila en un runner de Windows, ejecuta la suite entera y —solo si no hay
+ningún fallo— crea una release en GitHub con `MW3AdminPanel.exe` colgado como
+descarga. Si alguna prueba está en rojo, la release **no** se publica.
+
+Se sube el `.exe` suelto a propósito: lleva `maps.json` y `presets.json`
+incrustados, así que quien lo descargue no necesita nada más. Si además quiere
+editar esos archivos, los encontrará en `data\` en el repositorio.
+
+Dos cosas que conviene saber:
+
+- El runner **no tiene el juego instalado**, así que las pruebas que leen sus
+  archivos se omiten allí. Lo que se exige para publicar es que no haya ningún
+  fallo, no que se ejecuten todas.
+- La compilación usa el `csc.exe` que viene con Windows
+  (`C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe`), no el SDK de
+  .NET. El flujo comprueba que exista antes de nada y falla con un mensaje claro
+  si algún día el runner deja de traerlo.
 
 ## Cambiar cosas sin recompilar
 

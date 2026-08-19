@@ -1,0 +1,65 @@
+name: Publicar version
+
+# Se dispara al subir una etiqueta que empiece por "v" (v1.0.0, v1.2.3-beta...).
+# Compila, ejecuta la suite y, si todo esta en verde, publica el .exe como
+# release descargable. Si alguna prueba falla, NO se publica nada.
+on:
+  push:
+    tags:
+      - 'v*'
+
+# Necesario para que `gh release create` pueda crear la release.
+permissions:
+  contents: write
+
+jobs:
+  publicar:
+    # Tiene que ser Windows: el proyecto es .NET Framework 4.0 y se compila con
+    # el csc.exe que trae el propio sistema, no con el SDK de .NET.
+    runs-on: windows-latest
+
+    steps:
+      - name: Descargar el codigo
+        uses: actions/checkout@v4
+
+      - name: Comprobar que esta el compilador de .NET Framework
+        shell: pwsh
+        run: |
+          $csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          if (-not (Test-Path $csc)) {
+            Write-Host "::error::No se encuentra $csc"
+            Write-Host "build.bat lo necesita: este proyecto es C# 4 sobre .NET Framework 4.0"
+            Write-Host "y se compila con el compilador que viene con Windows, sin SDK ni paquetes."
+            Write-Host "Si el runner de GitHub ha dejado de traerlo, hay que instalar el"
+            Write-Host "Developer Pack de .NET Framework antes de este paso."
+            exit 1
+          }
+          Write-Host "Compilador encontrado: $csc"
+
+      - name: Compilar
+        shell: pwsh
+        run: |
+          cmd /c build.bat
+          if ($LASTEXITCODE -ne 0) { throw "fallo la compilacion" }
+
+      - name: Ejecutar las pruebas
+        shell: pwsh
+        run: |
+          # El runner no tiene el juego instalado, asi que las pruebas que leen
+          # sus archivos se marcan como omitidas en vez de fallar. Lo que se
+          # exige aqui es que no haya NINGUN fallo.
+          .\bin\MW3AdminPanel.Tests.exe
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::error::Hay pruebas en rojo. No se publica la version."
+            exit 1
+          }
+
+      - name: Publicar la release con el .exe
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Se sube el .exe suelto a proposito: lleva maps.json y presets.json
+          # incrustados, asi que funciona sin la carpeta data\ al lado.
+          gh release create "$env:GITHUB_REF_NAME" "bin\MW3AdminPanel.exe" --title "MW3 Admin Panel $env:GITHUB_REF_NAME" --generate-notes
+          if ($LASTEXITCODE -ne 0) { throw "no se pudo crear la release" }
