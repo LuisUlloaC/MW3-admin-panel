@@ -226,8 +226,8 @@ namespace Mw3AdminPanel.Ui
             playersPanel.Controls.Add(playersTitle);
 
             center.Controls.Add(_log);
-            center.Controls.Add(playersPanel);
             center.Controls.Add(logTitle);
+            center.Controls.Add(playersPanel);
 
             Controls.Add(center);
             Controls.Add(actions);
@@ -409,6 +409,7 @@ namespace Mw3AdminPanel.Ui
             if (!_state.Runner.IsRunning)
             {
                 _mapLine.Text = "";
+                FillPlayers();
                 return;
             }
 
