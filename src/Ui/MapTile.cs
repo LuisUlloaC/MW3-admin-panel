@@ -141,7 +141,7 @@ namespace Mw3AdminPanel.Ui
         }
 
         /// <summary>"TDM_default" -> "TDM". Lo que cabe en la esquina.</summary>
-        static string ShortRecipe(string recipe)
+        public static string ShortRecipe(string recipe)
         {
             int i = recipe.IndexOf('_');
             return i > 0 ? recipe.Substring(0, i) : recipe;

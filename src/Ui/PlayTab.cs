@@ -428,7 +428,7 @@ namespace Mw3AdminPanel.Ui
         }
 
         /// <summary>La rotacion en una linea: "1 Dome TDM x1  ·  2 Carbon SD x3".</summary>
-        static string RotationOneLiner(Profile p)
+        string RotationOneLiner(Profile p)
         {
             if (p.Rotation.Count == 0) return "";
 
@@ -437,9 +437,10 @@ namespace Mw3AdminPanel.Ui
             foreach (DsplEntry e in p.Rotation)
             {
                 if (shown == 6) { parts.Add("y " + (p.Rotation.Count - 6) + " mas"); break; }
-                int cut = e.Recipe.IndexOf('_');
-                string mode = cut > 0 ? e.Recipe.Substring(0, cut) : e.Recipe;
-                parts.Add((shown + 1) + ". " + e.Map + " " + mode + " x" + e.Weight);
+                MapInfo m = _state.Game.FindMap(e.Map);
+                string mapName = m != null ? m.DisplayName : e.Map;
+                string mode = MapTile.ShortRecipe(e.Recipe);
+                parts.Add((shown + 1) + ". " + mapName + " " + mode + " x" + e.Weight);
                 shown++;
             }
             return string.Join("   ", parts.ToArray());
