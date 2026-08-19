@@ -21,6 +21,8 @@ namespace Mw3AdminPanel.Ui
         CheckBox _killstreaks;
         CheckBox _hardcore;
         Label _summary;
+        Label _rotationList;
+        Button _editRotation;
         Button _startButton;
 
         ModeInfo _mode;
@@ -110,7 +112,7 @@ namespace Mw3AdminPanel.Ui
             // ---- zona inferior: ajustes rapidos y arranque ----
             var bottom = new Panel();
             bottom.Dock = DockStyle.Bottom;
-            bottom.Height = 122;
+            bottom.Height = 150;
             bottom.BackColor = Theme.Bg;
             bottom.Padding = new Padding(0, 10, 0, 0);
 
@@ -146,6 +148,17 @@ namespace Mw3AdminPanel.Ui
             _summary.MaximumSize = new Size(420, 0);
             card.Controls.Add(_summary);
 
+            _rotationList = Theme.Sub("");
+            _rotationList.Location = new Point(14, 84);
+            _rotationList.MaximumSize = new Size(620, 0);
+            _rotationList.Font = Theme.Mono;
+            card.Controls.Add(_rotationList);
+
+            _editRotation = Theme.Btn("Editar rotacion ->");
+            _editRotation.Width = 150;
+            _editRotation.Click += (s, e) => RaiseEditRotation();
+            card.Controls.Add(_editRotation);
+
             _startButton = Theme.Primary("INICIAR SERVIDOR LAN");
             _startButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             _startButton.Width = 300;
@@ -154,6 +167,7 @@ namespace Mw3AdminPanel.Ui
             card.Resize += (s, e) =>
             {
                 _startButton.Location = new Point(card.Width - _startButton.Width - 14, 24);
+                _editRotation.Location = new Point(card.Width - _editRotation.Width - 14, 68);
             };
 
             bottom.Controls.Add(card);
@@ -409,6 +423,26 @@ namespace Mw3AdminPanel.Ui
 
             _summary.Text = text;
             _summary.ForeColor = entries == 0 ? Theme.Danger : Theme.Muted;
+
+            _rotationList.Text = RotationOneLiner(p);
+        }
+
+        /// <summary>La rotacion en una linea: "1 Dome TDM x1  ·  2 Carbon SD x3".</summary>
+        static string RotationOneLiner(Profile p)
+        {
+            if (p.Rotation.Count == 0) return "";
+
+            var parts = new List<string>();
+            int shown = 0;
+            foreach (DsplEntry e in p.Rotation)
+            {
+                if (shown == 6) { parts.Add("y " + (p.Rotation.Count - 6) + " mas"); break; }
+                int cut = e.Recipe.IndexOf('_');
+                string mode = cut > 0 ? e.Recipe.Substring(0, cut) : e.Recipe;
+                parts.Add((shown + 1) + ". " + e.Map + " " + mode + " x" + e.Weight);
+                shown++;
+            }
+            return string.Join("   ", parts.ToArray());
         }
 
         void UpdateStartButton()
