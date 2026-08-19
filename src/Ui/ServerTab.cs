@@ -24,6 +24,7 @@ namespace Mw3AdminPanel.Ui
         NumericUpDown _inactivity;
 
         ComboBox _adapters;
+        CheckBox _showUnsuitable;
         Label _adapterWarn;
         NumericUpDown _netPort;
         NumericUpDown _queryPort;
@@ -213,7 +214,7 @@ namespace Mw3AdminPanel.Ui
 
         int BuildNetwork(Control parent, int y)
         {
-            Panel card = Section(parent, "Red", y, 176);
+            Panel card = Section(parent, "Red", y, 200);
 
             Label l1 = Theme.Sub("Interfaz por la que escuchara el servidor");
             l1.Location = new Point(14, 36);
@@ -231,12 +232,21 @@ namespace Mw3AdminPanel.Ui
             refresh.Click += (s, e) => ReloadAdapters();
             card.Controls.Add(refresh);
 
+            _showUnsuitable = Theme.Chk("Mostrar tambien las no utilizables", false);
+            _showUnsuitable.Location = new Point(14, 84);
+            _showUnsuitable.CheckedChanged += (s, e) =>
+            {
+                if (_loading) return;
+                ReloadAdapters();
+            };
+            card.Controls.Add(_showUnsuitable);
+
             _adapterWarn = Theme.Sub("");
-            _adapterWarn.Location = new Point(14, 84);
+            _adapterWarn.Location = new Point(14, 106);
             _adapterWarn.MaximumSize = new Size(880, 0);
             card.Controls.Add(_adapterWarn);
 
-            _netPort = AddNumeric(card, "Puerto de juego", 14, 112, 1, 65535);
+            _netPort = AddNumeric(card, "Puerto de juego", 14, 134, 1, 65535);
             _netPort.ValueChanged += (s, e) =>
             {
                 if (_loading) return;
@@ -245,7 +255,7 @@ namespace Mw3AdminPanel.Ui
                 _state.RaiseProfileChanged();
             };
 
-            _queryPort = AddNumeric(card, "Puerto de consulta", 160, 112, 1, 65535);
+            _queryPort = AddNumeric(card, "Puerto de consulta", 160, 134, 1, 65535);
             _queryPort.ValueChanged += (s, e) =>
             {
                 if (_loading) return;
@@ -253,7 +263,7 @@ namespace Mw3AdminPanel.Ui
                 _state.RaiseProfileChanged();
             };
 
-            _authPort = AddNumeric(card, "Puerto de autenticacion", 320, 112, 1, 65535);
+            _authPort = AddNumeric(card, "Puerto de autenticacion", 320, 134, 1, 65535);
             _authPort.ValueChanged += (s, e) =>
             {
                 if (_loading) return;
@@ -264,7 +274,7 @@ namespace Mw3AdminPanel.Ui
             // Este es el puerto por el que el juego encuentra el servidor en la
             // lista. El nombre "maestro" venia del server.cfg de fabrica y
             // enganaba: no es el del master de Steam. Ver NetworkInfo.
-            _masterPort = AddNumeric(card, "Puerto de la lista", 490, 112, 1, 65535);
+            _masterPort = AddNumeric(card, "Puerto de la lista", 490, 134, 1, 65535);
             _masterPort.ValueChanged += (s, e) =>
             {
                 if (_loading) return;
@@ -274,7 +284,7 @@ namespace Mw3AdminPanel.Ui
             };
 
             _portState = Theme.Sub("");
-            _portState.Location = new Point(650, 138);
+            _portState.Location = new Point(650, 160);
             card.Controls.Add(_portState);
 
             ReloadAdapters();
@@ -283,7 +293,42 @@ namespace Mw3AdminPanel.Ui
 
         void ReloadAdapters()
         {
-            _adapterList = NetworkInfo.List();
+            List<NetAdapter> full = NetworkInfo.List();
+
+            int unsuitableCount = 0;
+            foreach (NetAdapter a in full)
+                if (!a.SuitableForLan) unsuitableCount++;
+
+            _showUnsuitable.Text = "Mostrar tambien las no utilizables (" + unsuitableCount + ")";
+            _showUnsuitable.Visible = unsuitableCount > 0;
+
+            // Lista limpia por defecto: solo las utilizables, salvo que la
+            // casilla este marcada.
+            _adapterList = new List<NetAdapter>();
+            foreach (NetAdapter a in full)
+                if (a.SuitableForLan || _showUnsuitable.Checked) _adapterList.Add(a);
+
+            // La interfaz que ya tiene guardada el perfil se muestra SIEMPRE,
+            // apta o no, marcada o no la casilla: si no, el desplegable no
+            // encontraria su indice mas abajo, caeria al primero de la lista
+            // y OnAdapterPicked reescribiria el BindIp guardado por detras del
+            // usuario. Que decida el usuario la interfaz, el programa no se la cambia.
+            bool savedShown = false;
+            foreach (NetAdapter a in _adapterList)
+            {
+                if (a.Ip != _state.Current.BindIp) continue;
+                savedShown = true;
+                break;
+            }
+            if (!savedShown)
+            {
+                foreach (NetAdapter a in full)
+                {
+                    if (a.Ip != _state.Current.BindIp) continue;
+                    _adapterList.Add(a);
+                    break;
+                }
+            }
 
             bool was = _loading;
             _loading = true;

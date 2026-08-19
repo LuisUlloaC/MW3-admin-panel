@@ -83,6 +83,74 @@ namespace Mw3AdminPanel.Tests
                 T.True(p >= 27015, "no retrocede por debajo del inicial");
             });
 
+            T.Section("NetworkInfo -- clasificacion pura (Classify)");
+
+            // Datos medidos en la maquina del usuario: nombre y descripcion
+            // reales del adaptador Bluetooth y de la VPN TAP de OpenVPN.
+            const string btName = "Conexion de red Bluetooth";
+            const string btDesc = "Bluetooth Device (Personal Area Network)";
+
+            T.Run("un bluetooth PAN activo con IP normal no es apto", () =>
+            {
+                NetAdapter a = NetworkInfo.Classify(btName, btDesc, "192.168.1.50",
+                                                     true, false);
+                T.False(a.SuitableForLan, "un bluetooth no debe ser apto");
+                T.True(a.Note != null && a.Note.ToLowerInvariant().Contains("bluetooth"),
+                       "la nota debe mencionar el bluetooth (fue [" + a.Note + "])");
+            });
+
+            T.Run("un bluetooth con APIPA tampoco es apto", () =>
+            {
+                // No importa que motivo gane (bluetooth o APIPA): lo unico que
+                // debe cumplirse siempre es que no sea apto.
+                NetAdapter a = NetworkInfo.Classify(btName, btDesc, "169.254.12.56",
+                                                     false, false);
+                T.False(a.SuitableForLan, "un bluetooth con APIPA no debe ser apto");
+            });
+
+            T.Run("una ethernet normal activa es apta", () =>
+            {
+                NetAdapter a = NetworkInfo.Classify("Ethernet",
+                                                     "Realtek PCIe GbE Family Controller",
+                                                     "192.168.1.30", true, false);
+                T.True(a.SuitableForLan, "una ethernet activa debe ser apta");
+            });
+
+            T.Run("una interfaz caida no es apta", () =>
+            {
+                NetAdapter a = NetworkInfo.Classify("Ethernet",
+                                                     "Realtek PCIe GbE Family Controller",
+                                                     "192.168.1.40", false, false);
+                T.False(a.SuitableForLan, "una interfaz caida no debe ser apta");
+                T.Eq(NetworkInfo.NoteDisconnected, a.Note, "nota de caida");
+            });
+
+            T.Run("una APIPA 169.254.* no es apta", () =>
+            {
+                NetAdapter a = NetworkInfo.Classify("Ethernet",
+                                                     "Realtek PCIe GbE Family Controller",
+                                                     "169.254.5.5", true, false);
+                T.False(a.SuitableForLan, "una APIPA no debe ser apta");
+                T.Eq("sin direccion valida (APIPA)", a.Note, "nota de APIPA");
+            });
+
+            T.Run("un bucle local no es apto", () =>
+            {
+                NetAdapter a = NetworkInfo.Classify("Loopback", "Software Loopback Interface 1",
+                                                     "127.0.0.1", true, true);
+                T.False(a.SuitableForLan, "el bucle local no debe ser apto");
+                T.Eq("bucle local, solo esta maquina", a.Note, "nota de bucle local");
+            });
+
+            T.Run("una VPN (TAP de OpenVPN) sigue siendo apta y marcada virtual", () =>
+            {
+                NetAdapter a = NetworkInfo.Classify("Conexion de area local",
+                                                     "TAP-Windows Adapter V9 for OpenVPN Connect",
+                                                     "192.168.251.74", true, false);
+                T.True(a.SuitableForLan, "una VPN activa debe seguir siendo apta");
+                T.True(a.Virtual, "una VPN debe quedar marcada como virtual");
+            });
+
             T.Section("NetworkInfo -- visibilidad en la lista LAN del juego");
 
             T.Run("el rango que escanea el cliente es 27017-27027", () =>

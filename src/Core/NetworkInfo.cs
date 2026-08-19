@@ -34,6 +34,72 @@ namespace Mw3AdminPanel.Core
             "radmin", "zerotier", "virtualbox", "vmware", "hyper-v", "loopback"
         };
 
+        /// <summary>Nota de un adaptador Bluetooth: nunca sirve para hospedar.</summary>
+        public const string NoteBluetooth = "adaptador bluetooth, no sirve para hospedar";
+
+        static readonly string[] BluetoothHints = { "bluetooth" };
+
+        /// <summary>
+        /// Clasifica una interfaz a partir de sus datos crudos. Pura y sin
+        /// tocar la maquina, para poder probarla con casos inventados.
+        /// </summary>
+        public static NetAdapter Classify(string name, string description, string ip,
+                                          bool isUp, bool isLoopback)
+        {
+            string haystack = (name + " " + description).ToLowerInvariant();
+
+            bool isVirtual = false;
+            foreach (string hint in VirtualHints)
+            {
+                if (!haystack.Contains(hint)) continue;
+                isVirtual = true;
+                break;
+            }
+
+            bool isBluetooth = false;
+            foreach (string hint in BluetoothHints)
+            {
+                if (!haystack.Contains(hint)) continue;
+                isBluetooth = true;
+                break;
+            }
+
+            var a = new NetAdapter();
+            a.Name = name;
+            a.Ip = ip;
+            a.Virtual = isVirtual;
+
+            if (isBluetooth)
+            {
+                // Gana sobre APIPA o caido: el motivo que ve el usuario debe
+                // ser el de verdad, no una coincidencia de la IP.
+                a.SuitableForLan = false;
+                a.Note = NoteBluetooth;
+            }
+            else if (isLoopback || ip.StartsWith("127."))
+            {
+                a.SuitableForLan = false;
+                a.Note = "bucle local, solo esta maquina";
+            }
+            else if (ip.StartsWith("169.254."))
+            {
+                a.SuitableForLan = false;
+                a.Note = "sin direccion valida (APIPA)";
+            }
+            else if (!isUp)
+            {
+                a.SuitableForLan = false;
+                a.Note = NoteDisconnected;
+            }
+            else
+            {
+                a.SuitableForLan = true;
+                a.Note = null;
+            }
+
+            return a;
+        }
+
         /// <summary>
         /// Interfaces IPv4 de la maquina.
         ///
@@ -49,48 +115,12 @@ namespace Mw3AdminPanel.Core
             {
                 bool up = ni.OperationalStatus == OperationalStatus.Up;
                 bool isLoopback = ni.NetworkInterfaceType == NetworkInterfaceType.Loopback;
-                string haystack = (ni.Name + " " + ni.Description).ToLowerInvariant();
-
-                bool isVirtual = false;
-                foreach (string hint in VirtualHints)
-                {
-                    if (!haystack.Contains(hint)) continue;
-                    isVirtual = true;
-                    break;
-                }
 
                 foreach (UnicastIPAddressInformation ua in ni.GetIPProperties().UnicastAddresses)
                 {
                     if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
 
-                    string ip = ua.Address.ToString();
-                    var a = new NetAdapter();
-                    a.Name = ni.Name;
-                    a.Ip = ip;
-                    a.Virtual = isVirtual;
-
-                    if (isLoopback || ip.StartsWith("127."))
-                    {
-                        a.SuitableForLan = false;
-                        a.Note = "bucle local, solo esta maquina";
-                    }
-                    else if (ip.StartsWith("169.254."))
-                    {
-                        a.SuitableForLan = false;
-                        a.Note = "sin direccion valida (APIPA)";
-                    }
-                    else if (!up)
-                    {
-                        a.SuitableForLan = false;
-                        a.Note = NoteDisconnected;
-                    }
-                    else
-                    {
-                        a.SuitableForLan = true;
-                        a.Note = null;
-                    }
-
-                    result.Add(a);
+                    result.Add(Classify(ni.Name, ni.Description, ua.Address.ToString(), up, isLoopback));
                 }
             }
 
