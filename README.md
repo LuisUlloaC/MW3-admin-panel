@@ -22,11 +22,11 @@ solo usa .NET Framework, presente en cualquier Windows 7/10/11.
 
 | Pestaña | Para qué |
 |---|---|
-| **Jugar** | Modo + mapas + los cuatro ajustes de siempre. El 90% de las veces solo necesitas esta. |
+| **Jugar** | Modo + mapas + los cuatro ajustes de siempre. Marcar un mapa lo añade a la rotación; desmarcarlo lo quita. |
 | **Rotación** | Mezclar modos y mapas con pesos. Importa tus `.dspl` antiguos. |
 | **Reglas** | Las 176 opciones del modo: armas, perks, killstreaks, accesorios. Con presets. |
 | **Servidor** | Nombre con colores, plazas, contraseñas, red y mensajes automáticos. |
-| **Estado** | La dirección para repartir, y acceso a la consola del servidor. |
+| **Estado** | El servidor en vivo: mapa y modo actuales, quién está jugando, y botones para pasar de mapa, reiniciar o expulsar. |
 
 ## Perfiles
 
@@ -49,15 +49,15 @@ primera vez se guarda una copia en `CODMW3Massages.ini.bak`.
 Hay una prueba automática que lee las 19 recetas y las reescribe comparando
 **byte a byte** que no cambió nada. Es la prueba que protege la instalación.
 
-## La consola del servidor
+## El servidor en vivo
 
-`iw5mp_server.exe` abre **su propia ventana** con consola y línea de comandos.
-Ahí se escriben `map_rotate`, `status`, `map mp_dome`, etc. El botón *Abrir la
-consola del servidor* de la pestaña Estado la trae al frente.
+La pestaña **Estado** habla con la ventana del servidor: sondea `status` cada
+cinco segundos mientras la tienes abierta y te muestra el mapa en curso y la
+lista de jugadores. Desde ahí puedes pasar al siguiente mapa de la rotación,
+reiniciar el actual y expulsar a alguien.
 
-No hay consola integrada porque se comprobó que esta compilación no emite nada
-por su salida estándar ni responde a rcon. Ver la sección 5 del documento de
-diseño.
+Para cualquier otro comando (`map mp_dome`, `say`, ...) sigue estando el botón
+*Abrir la consola del servidor*, que trae al frente su ventana nativa.
 
 ## Compilar
 
@@ -73,7 +73,7 @@ Genera `bin\MW3AdminPanel.exe` y `bin\MW3AdminPanel.Tests.exe`.
 bin\MW3AdminPanel.Tests.exe
 ```
 
-61 pruebas. Se ejecutan contra los archivos reales del juego; si no encuentra la
+108 pruebas. Se ejecutan contra los archivos reales del juego; si no encuentra la
 instalación, las que dependen de ella se marcan como omitidas en vez de fallar.
 
 ## Cambiar cosas sin recompilar
@@ -83,6 +83,19 @@ instalación, las que dependen de ella se marcan como omitidas en vez de fallar.
 | `data\maps.json` | Nombres comerciales y miniaturas de los mapas |
 | `data\presets.json` | Los presets de reglas. Puedes añadir los tuyos |
 | `bin\settings.json` | Ruta de la instalación del juego |
+
+`maps.json` y `presets.json` llevan además una copia incrustada dentro del
+propio `.exe`. Por eso puedes pasarle `MW3AdminPanel.exe` suelto a un amigo,
+sin la carpeta `data\` al lado, y funciona igual: si el archivo no está en
+disco, usa la copia incrustada en silencio.
+
+Si el archivo sí está en disco y tiene contenido válido, gana él sobre la
+copia incrustada — así corriges el nombre de un mapa o añades un preset sin
+recompilar nada. Pero si el archivo está en disco vacío o mal escrito, la
+aplicación **no** cae a la copia incrustada: los mapas aparecen con su nombre
+interno (`mp_dome` en vez del nombre comercial) y los presets se quedan sin
+ninguno. Es a propósito — una edición rota tiene que notarse, no pasar
+desapercibida como si siguiera aplicada.
 
 ## Documentación
 
