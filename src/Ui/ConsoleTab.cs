@@ -27,6 +27,11 @@ namespace Mw3AdminPanel.Ui
         Button _stop;
         RichTextBox _log;
         Timer _tick;
+        Label _mapLine;
+        Timer _poll;        // manda `status` cada 5 s
+        Timer _read;        // lee la respuesta 700 ms despues, una sola vez
+        ServerStatus _status = new ServerStatus();
+        bool _tabVisible;
 
         public ConsoleTab(AppState state)
         {
@@ -42,6 +47,14 @@ namespace Mw3AdminPanel.Ui
             _tick.Tick += (s, e) => UpdateUptime();
             _tick.Start();
 
+            _poll = new Timer();
+            _poll.Interval = 5000;
+            _poll.Tick += (s, e) => PollStatus();
+
+            _read = new Timer();
+            _read.Interval = 700;
+            _read.Tick += (s, e) => ReadStatus();
+
             UpdateState();
         }
 
@@ -50,7 +63,7 @@ namespace Mw3AdminPanel.Ui
             // ---- la direccion, que es lo que de verdad hace falta ----
             var head = Theme.Card();
             head.Dock = DockStyle.Top;
-            head.Height = 132;
+            head.Height = 162;
 
             Label caption = Theme.Sub("Diles a tus amigos que abran la consola del juego y escriban:");
             caption.Location = new Point(16, 14);
@@ -81,6 +94,12 @@ namespace Mw3AdminPanel.Ui
             _uptime = Theme.Sub("");
             _uptime.Location = new Point(16, 108);
             head.Controls.Add(_uptime);
+
+            _mapLine = Theme.Lbl("");
+            _mapLine.Font = Theme.Head;
+            _mapLine.ForeColor = Theme.Fg;
+            _mapLine.Location = new Point(16, 128);
+            head.Controls.Add(_mapLine);
 
             head.Resize += (s, e) => LayoutHead();
 
@@ -114,8 +133,8 @@ namespace Mw3AdminPanel.Ui
             };
             actions.Controls.Add(_stop);
 
-            Label hint = Theme.Sub("Los comandos (map_rotate, status, map mp_dome...) se escriben " +
-                                   "en la ventana propia del servidor: esta compilacion no admite consola remota.");
+            Label hint = Theme.Sub("Los comandos se mandan a la ventana del servidor desde aqui. " +
+                                   "Para cualquier otro (map mp_dome, say...) abre su consola.");
             hint.Location = new Point(412, 22);
             hint.MaximumSize = new Size(700, 0);
             actions.Controls.Add(hint);
@@ -191,6 +210,77 @@ namespace Mw3AdminPanel.Ui
                            (int)up.TotalMinutes + " min " + up.Seconds + " s";
         }
 
+        /// <summary>
+        /// Manda `status` a la consola del servidor. La respuesta se recoge en
+        /// el tick siguiente: leer aqui mismo obligaria a bloquear la interfaz
+        /// esperando a que el servidor conteste.
+        /// </summary>
+        void PollStatus()
+        {
+            if (!_state.Runner.IsRunning) { StopPolling(); return; }
+            if (!_state.Runner.Console.IsAttached) return;
+
+            _state.Runner.Console.Send("status");
+            _read.Stop();
+            _read.Start();
+        }
+
+        void ReadStatus()
+        {
+            _read.Stop();
+            if (!_state.Runner.IsRunning) return;
+
+            string text = _state.Runner.Console.ReadAll();
+            if (text.Length == 0) return;
+
+            _status = ServerStatus.Parse(text);
+            UpdateLiveView();
+        }
+
+        /// <summary>Sondea ya, sin esperar al ciclo. Se usa tras cada comando.</summary>
+        public void RefreshNow()
+        {
+            PollStatus();
+        }
+
+        void StartPolling()
+        {
+            if (!_tabVisible || !_state.Runner.IsRunning) return;
+            _poll.Start();
+            PollStatus();
+        }
+
+        void StopPolling()
+        {
+            _poll.Stop();
+            _read.Stop();
+        }
+
+        /// <summary>
+        /// Solo se sondea con la pestana a la vista: cada sondeo deja dos lineas
+        /// en la consola del servidor, y llenarla durante una partida entera sin
+        /// que nadie mire no tiene sentido.
+        /// </summary>
+        public void SetTabVisible(bool visible)
+        {
+            _tabVisible = visible;
+            if (visible) StartPolling();
+            else StopPolling();
+        }
+
+        void UpdateLiveView()
+        {
+            if (!_state.Runner.IsRunning)
+            {
+                _mapLine.Text = "";
+                return;
+            }
+
+            string map = _status.CurrentMap.Length > 0 ? _status.CurrentMap : "(cargando)";
+            _mapLine.Text = "Mapa: " + map + "   ·   " +
+                            _status.Players.Count + " de " + _state.Current.MaxClients + " jugando";
+        }
+
         void UpdateState()
         {
             bool running = _state.Runner.IsRunning;
@@ -218,6 +308,10 @@ namespace Mw3AdminPanel.Ui
                 _stateLine.ForeColor = Theme.Muted;
             }
 
+            if (running) StartPolling();
+            else { StopPolling(); _status = new ServerStatus(); }
+
+            UpdateLiveView();
             UpdateUptime();
             LayoutHead();
         }
