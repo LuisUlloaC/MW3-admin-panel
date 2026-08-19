@@ -20,7 +20,7 @@ jobs:
 
     steps:
       - name: Descargar el codigo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Comprobar que esta el compilador de .NET Framework
         shell: pwsh

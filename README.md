@@ -94,15 +94,27 @@ Se sube el `.exe` suelto a propósito: lleva `maps.json` y `presets.json`
 incrustados, así que quien lo descargue no necesita nada más. Si además quiere
 editar esos archivos, los encontrará en `data\` en el repositorio.
 
-Dos cosas que conviene saber:
+Tres cosas que conviene saber:
 
 - El runner **no tiene el juego instalado**, así que las pruebas que leen sus
   archivos se omiten allí. Lo que se exige para publicar es que no haya ningún
   fallo, no que se ejecuten todas.
 - La compilación usa el `csc.exe` que viene con Windows
   (`C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe`), no el SDK de
-  .NET. El flujo comprueba que exista antes de nada y falla con un mensaje claro
-  si algún día el runner deja de traerlo.
+  .NET. El flujo comprueba que ese compilador exista antes de nada y falla con
+  un mensaje claro si algún día el runner deja de traerlo. Esa comprobación
+  cubre el compilador, no las DLLs que `build.bat` referencia: si faltara
+  alguna de ésas, el fallo saldría en el paso de compilar, con el mensaje
+  genérico de `csc.exe`.
+- **Una etiqueta se publica una sola vez.** Si necesitas rehacer una versión ya
+  subida, no basta con borrar la release en la web: hay que borrar también la
+  etiqueta remota (`git push --delete origin v1.0.0`) antes de volver a
+  subirla. Es a propósito — así una release publicada no se pisa sin querer.
+
+La primera vez conviene estrenarlo con una etiqueta desechable (`v0.0.1-test`)
+y borrarla después. Lo único que no se puede comprobar sin ejecutarlo de verdad
+es que el runner traiga el compilador de .NET Framework; si no lo trajera, el
+primer paso lo dice claramente y no llega a compilar ni a publicar nada.
 
 ## Cambiar cosas sin recompilar
 
