@@ -81,13 +81,16 @@ namespace Mw3AdminPanel.Ui
 
             if (others.Length == 0) return true;
 
+            // Boton por defecto Cancelar (Button3), no Si: un Enter
+            // distraido no puede matar una partida en curso.
             DialogResult r = MessageBox.Show(owner,
                 "Ya hay " + others.Length + " servidor(es) de MW3 en marcha.\n\n" +
                 "Dos servidores a la vez se pisan el puerto y se mezclan en el " +
                 "registro de partidas.\n\n" +
                 "Quieres cerrarlos antes de arrancar este?\n" +
                 "(Si eliges No, se arranca igualmente.)",
-                "Ya hay un servidor abierto", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning);
+                "Ya hay un servidor abierto", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button3);
 
             if (r == DialogResult.Cancel) return false;
             if (r == DialogResult.No) return true;

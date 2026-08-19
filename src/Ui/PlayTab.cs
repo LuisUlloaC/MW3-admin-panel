@@ -512,7 +512,7 @@ namespace Mw3AdminPanel.Ui
             }
 
             ApplyToProfile();
-            _state.RaiseProfileChanged();
+            RaiseProfileChangedQuietly();
             ServerLauncher.Launch(_state, this);
         }
     }

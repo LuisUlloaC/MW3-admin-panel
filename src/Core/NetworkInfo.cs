@@ -179,19 +179,6 @@ namespace Mw3AdminPanel.Core
             return port >= LanScanFirstPort && port <= LanScanLastPort;
         }
 
-        /// <summary>
-        /// Primer puerto de visibilidad libre dentro del rango que escanea el
-        /// cliente. Devuelve <see cref="LanScanFirstPort"/> si estan todos
-        /// ocupados: mas vale intentarlo que quedarse fuera del rango.
-        /// </summary>
-        public static int NextFreeLanVisiblePort(int start)
-        {
-            int from = start < LanScanFirstPort ? LanScanFirstPort : start;
-            for (int p = from; p <= LanScanLastPort; p++)
-                if (IsPortFree(p)) return p;
-            return LanScanFirstPort;
-        }
-
         public static bool IsUdpPortFree(int port)
         {
             foreach (IPEndPoint ep in IPGlobalProperties.GetIPGlobalProperties().GetActiveUdpListeners())
