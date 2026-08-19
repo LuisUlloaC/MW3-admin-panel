@@ -32,6 +32,10 @@ namespace Mw3AdminPanel.Ui
         Timer _read;        // lee la respuesta 700 ms despues, una sola vez
         ServerStatus _status = new ServerStatus();
         bool _tabVisible;
+        DataGridView _players;
+        Button _nextMap;
+        Button _restartMap;
+        int _echoFrom = -1;     // desde donde volcar la respuesta del ultimo comando
 
         public ConsoleTab(AppState state)
         {
@@ -133,10 +137,24 @@ namespace Mw3AdminPanel.Ui
             };
             actions.Controls.Add(_stop);
 
+            _nextMap = Theme.Btn("Siguiente mapa");
+            _nextMap.Location = new Point(412, 12);
+            _nextMap.Width = 150;
+            _nextMap.Height = 32;
+            _nextMap.Click += (s, e) => SendCommand("map_rotate", "Pasando al siguiente mapa...");
+            actions.Controls.Add(_nextMap);
+
+            _restartMap = Theme.Btn("Reiniciar mapa");
+            _restartMap.Location = new Point(572, 12);
+            _restartMap.Width = 150;
+            _restartMap.Height = 32;
+            _restartMap.Click += (s, e) => SendCommand("map_restart", "Reiniciando el mapa...");
+            actions.Controls.Add(_restartMap);
+
             Label hint = Theme.Sub("Los comandos se mandan a la ventana del servidor desde aqui. " +
                                    "Para cualquier otro (map mp_dome, say...) abre su consola.");
-            hint.Location = new Point(412, 22);
-            hint.MaximumSize = new Size(700, 0);
+            hint.Location = new Point(734, 22);
+            hint.MaximumSize = new Size(380, 0);
             actions.Controls.Add(hint);
 
             // ---- registro de la aplicacion ----
@@ -159,7 +177,56 @@ namespace Mw3AdminPanel.Ui
             _log.WordWrap = false;
             _log.ScrollBars = RichTextBoxScrollBars.Both;
 
+            var playersPanel = new Panel();
+            playersPanel.Dock = DockStyle.Top;
+            playersPanel.Height = 190;
+            playersPanel.BackColor = Theme.Bg;
+
+            Label playersTitle = Theme.Sub("Jugadores conectados");
+            playersTitle.Dock = DockStyle.Top;
+            playersTitle.Height = 20;
+
+            _players = new DataGridView();
+            _players.Dock = DockStyle.Fill;
+            Theme.StyleGrid(_players);
+            _players.AutoGenerateColumns = false;
+            _players.AllowUserToAddRows = false;
+            _players.AllowUserToDeleteRows = false;
+            _players.ReadOnly = true;
+
+            var nameCol = new DataGridViewTextBoxColumn();
+            nameCol.Name = "nombre";
+            nameCol.HeaderText = "Jugador";
+            nameCol.Width = 320;
+            _players.Columns.Add(nameCol);
+
+            var scoreCol = new DataGridViewTextBoxColumn();
+            scoreCol.Name = "puntos";
+            scoreCol.HeaderText = "Puntos";
+            scoreCol.Width = 90;
+            _players.Columns.Add(scoreCol);
+
+            var pingCol = new DataGridViewTextBoxColumn();
+            pingCol.Name = "ping";
+            pingCol.HeaderText = "Ping";
+            pingCol.Width = 80;
+            _players.Columns.Add(pingCol);
+
+            var kickCol = new DataGridViewButtonColumn();
+            kickCol.Name = "expulsar";
+            kickCol.HeaderText = "";
+            kickCol.Text = "Expulsar";
+            kickCol.UseColumnTextForButtonValue = true;
+            kickCol.Width = 110;
+            _players.Columns.Add(kickCol);
+
+            _players.CellClick += OnPlayerCellClick;
+
+            playersPanel.Controls.Add(_players);
+            playersPanel.Controls.Add(playersTitle);
+
             center.Controls.Add(_log);
+            center.Controls.Add(playersPanel);
             center.Controls.Add(logTitle);
 
             Controls.Add(center);
@@ -233,14 +300,83 @@ namespace Mw3AdminPanel.Ui
             string text = _state.Runner.Console.ReadAll();
             if (text.Length == 0) return;
 
+            EchoCommandReply(text);
+
             _status = ServerStatus.Parse(text);
             UpdateLiveView();
+        }
+
+        /// <summary>
+        /// Vuelca al registro lo que el servidor escribio desde que se le mando
+        /// el ultimo comando, saltandose el eco del propio comando y la tabla de
+        /// `status`, que ya se ve en la rejilla.
+        /// </summary>
+        void EchoCommandReply(string text)
+        {
+            if (_echoFrom < 0 || _echoFrom >= text.Length) { _echoFrom = -1; return; }
+
+            string nuevo = text.Substring(_echoFrom);
+            _echoFrom = -1;
+
+            foreach (string raw in nuevo.Replace("\r\n", "\n").Split('\n'))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0) continue;
+                if (line.StartsWith("]")) continue;              // el eco del comando
+                if (line.StartsWith("map:")) continue;           // cabecera de status
+                if (line.StartsWith("num score ping")) continue; // cabecera de status
+                if (line.StartsWith("---")) continue;            // separadores
+                Append("servidor: " + line);
+            }
         }
 
         /// <summary>Sondea ya, sin esperar al ciclo. Se usa tras cada comando.</summary>
         public void RefreshNow()
         {
             PollStatus();
+        }
+
+        /// <summary>
+        /// Manda un comando a la consola del servidor y refresca enseguida, para
+        /// que la vista no se quede una rueda entera con datos viejos.
+        /// </summary>
+        void SendCommand(string command, string aviso)
+        {
+            if (!_state.Runner.IsRunning) return;
+            if (!_state.Runner.Console.IsAttached)
+            {
+                Append("No se encontro la ventana del servidor.");
+                return;
+            }
+
+            _echoFrom = _state.Runner.Console.ReadAll().Length;
+            _state.Runner.Console.Send(command);
+            Append(aviso + "  (" + command + ")");
+            RefreshNow();
+        }
+
+        void OnPlayerCellClick(object sender, DataGridViewCellEventArgs e)
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
+            if (_players.Columns[e.ColumnIndex].Name != "expulsar") return;
+            if (e.RowIndex >= _status.Players.Count) return;
+
+            PlayerInfo p = _status.Players[e.RowIndex];
+            string shown = Theme.Strip(p.Name);
+
+            DialogResult r = MessageBox.Show(this,
+                "Expulsar a " + shown + " del servidor?",
+                "Expulsar jugador", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (r != DialogResult.Yes) return;
+
+            SendCommand("kick " + p.Name, "Expulsando a " + shown);
+        }
+
+        void FillPlayers()
+        {
+            _players.Rows.Clear();
+            foreach (PlayerInfo p in _status.Players)
+                _players.Rows.Add(Theme.Strip(p.Name), p.Score, p.Ping, "Expulsar");
         }
 
         void StartPolling()
@@ -279,6 +415,7 @@ namespace Mw3AdminPanel.Ui
             string map = _status.CurrentMap.Length > 0 ? _status.CurrentMap : "(cargando)";
             _mapLine.Text = "Mapa: " + map + "   ·   " +
                             _status.Players.Count + " de " + _state.Current.MaxClients + " jugando";
+            FillPlayers();
         }
 
         void UpdateState()
@@ -294,6 +431,9 @@ namespace Mw3AdminPanel.Ui
             _copied.Visible = false;
             _showWindow.Enabled = running;
             _stop.Enabled = running;
+            _nextMap.Enabled = running;
+            _restartMap.Enabled = running;
+            _players.Enabled = running;
 
             if (running)
             {
