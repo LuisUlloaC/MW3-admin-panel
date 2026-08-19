@@ -295,12 +295,29 @@ namespace Mw3AdminPanel.Ui
         {
             List<NetAdapter> full = NetworkInfo.List();
 
+            // La interfaz guardada, si la maquina todavia la tiene.
+            NetAdapter saved = null;
+            foreach (NetAdapter a in full)
+            {
+                if (a.Ip != _state.Current.BindIp) continue;
+                saved = a;
+                break;
+            }
+            bool savedIsUnsuitable = saved != null && !saved.SuitableForLan;
+
+            // Cuantas quedarian ocultas de verdad si la casilla estuviera
+            // desmarcada. La guardada no cuenta: el paso de mas abajo la
+            // fuerza a mostrarse pase lo que pase, asi que nunca esta oculta.
             int unsuitableCount = 0;
             foreach (NetAdapter a in full)
                 if (!a.SuitableForLan) unsuitableCount++;
+            if (savedIsUnsuitable) unsuitableCount--;
 
             _showUnsuitable.Text = "Mostrar tambien las no utilizables (" + unsuitableCount + ")";
-            _showUnsuitable.Visible = unsuitableCount > 0;
+            // No esconder la casilla mientras esta marcada: si no, el
+            // usuario se queda sin forma de volver a desmarcarla (pasa
+            // cuando la unica no apta que quedaba era justo la guardada).
+            _showUnsuitable.Visible = unsuitableCount > 0 || _showUnsuitable.Checked;
 
             // Lista limpia por defecto: solo las utilizables, salvo que la
             // casilla este marcada.
@@ -313,22 +330,9 @@ namespace Mw3AdminPanel.Ui
             // encontraria su indice mas abajo, caeria al primero de la lista
             // y OnAdapterPicked reescribiria el BindIp guardado por detras del
             // usuario. Que decida el usuario la interfaz, el programa no se la cambia.
-            bool savedShown = false;
-            foreach (NetAdapter a in _adapterList)
-            {
-                if (a.Ip != _state.Current.BindIp) continue;
-                savedShown = true;
-                break;
-            }
-            if (!savedShown)
-            {
-                foreach (NetAdapter a in full)
-                {
-                    if (a.Ip != _state.Current.BindIp) continue;
-                    _adapterList.Add(a);
-                    break;
-                }
-            }
+            // Si la casilla esta marcada, la no aptas (incluida la guardada)
+            // ya entraron por el filtro de arriba: no hay que anadirla dos veces.
+            if (savedIsUnsuitable && !_showUnsuitable.Checked) _adapterList.Add(saved);
 
             bool was = _loading;
             _loading = true;
