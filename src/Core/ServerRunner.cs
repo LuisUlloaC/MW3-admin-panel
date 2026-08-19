@@ -15,9 +15,9 @@ namespace Mw3AdminPanel.Core
     ///   - pero abre su PROPIA ventana nativa ("Modern Warfare 3 Dedicated
     ///     Server") con su consola y su linea de comandos.
     ///
-    /// Por eso no se intenta capturar ni emular la consola: se lanza con su
-    /// ventana visible y esta clase ofrece traerla al frente. Fingir una
-    /// consola integrada solo daria una caja vacia y muda.
+    /// Por eso no se intenta capturar su salida estandar: se lanza con la
+    /// ventana visible. Lo que si funciona es hablar con esa ventana, y de eso
+    /// se encarga ServerConsole.
     /// </summary>
     public class ServerRunner
     {
@@ -27,6 +27,9 @@ namespace Mw3AdminPanel.Core
 
         Process _proc;
         readonly object _lock = new object();
+
+        /// <summary>La consola de la ventana del servidor, enlazada mientras corre.</summary>
+        public readonly ServerConsole Console = new ServerConsole();
 
         /// <summary>Mensajes de la propia aplicacion (arranque, parada, avisos).</summary>
         public event Action<string> Activity;
@@ -106,6 +109,7 @@ namespace Mw3AdminPanel.Core
             proc.Start();
 
             lock (_lock) { _proc = proc; }
+            Console.Attach(proc);
             StartedAt = DateTime.Now;
 
             Say("Servidor lanzado (PID " + proc.Id + ").");
@@ -140,6 +144,7 @@ namespace Mw3AdminPanel.Core
                 }
             }
             catch { }
+            Console.Detach();
             Say("Servidor detenido.");
         }
 

@@ -17,6 +17,7 @@ namespace Mw3AdminPanel.Tests
             ProfileTests.All();
             ConfigWriterTests.All();
             NetworkInfoTests.All();
+            ServerStatusTests.All();
             RotationOpsTests.All();
 
             return T.Report();
