@@ -21,21 +21,17 @@ namespace Mw3AdminPanel.Ui
             set { _selected = value; Invalidate(); }
         }
 
-        string _rotationRecipe;
-        int _rotationCount;
+        string _rotationLabel;
 
-        /// <summary>Receta con la que este mapa esta en la rotacion, o null.</summary>
-        public string RotationRecipe
+        /// <summary>
+        /// Etiqueta ya formada con todos los modos con los que este mapa esta
+        /// en la rotacion ("FFA · JUG x2"), o null si no esta en ninguno.
+        /// PlayTab la calcula: la tarjeta solo la pinta.
+        /// </summary>
+        public string RotationLabel
         {
-            get { return _rotationRecipe; }
-            set { if (_rotationRecipe != value) { _rotationRecipe = value; Invalidate(); } }
-        }
-
-        /// <summary>Cuantas veces aparece en la rotacion.</summary>
-        public int RotationCount
-        {
-            get { return _rotationCount; }
-            set { if (_rotationCount != value) { _rotationCount = value; Invalidate(); } }
+            get { return _rotationLabel; }
+            set { if (_rotationLabel != value) { _rotationLabel = value; Invalidate(); } }
         }
 
         public MapTile(MapInfo map)
@@ -58,7 +54,11 @@ namespace Mw3AdminPanel.Ui
             MouseLeave += (s, e) => { _hover = false; Invalidate(); };
             Click += (s, e) =>
             {
-                Selected = !Selected;
+                // Ya no es un interruptor: la tarjeta solo avisa del clic.
+                // PlayTab decide que hacer con el modo activo y repinta con
+                // RefreshTiles; por eso pulsar una tarjeta ya marcada puede
+                // dejarla marcada, si el mapa sigue en la rotacion con otro
+                // modo.
                 Action<MapTile> h = Toggled;
                 if (h != null) h(this);
             };
@@ -111,12 +111,11 @@ namespace Mw3AdminPanel.Ui
             using (var fg = new SolidBrush(_selected ? Color.FromArgb(24, 20, 10) : Theme.Fg))
                 g.DrawString(Map.DisplayName, _selected ? Theme.Bold : Theme.Base, fg, strip, nameFmt);
 
-            // Etiqueta con el modo REAL de la entrada, no con el modo activo de
-            // la pestana: asi una rotacion mixta se lee de un vistazo.
-            if (_selected && !string.IsNullOrEmpty(RotationRecipe))
+            // Etiqueta con los modos REALES de la entrada, no con el modo activo
+            // de la pestana: asi una rotacion mixta se lee de un vistazo.
+            if (_selected && !string.IsNullOrEmpty(RotationLabel))
             {
-                string tag = ShortRecipe(RotationRecipe);
-                if (RotationCount > 1) tag += " x" + RotationCount;
+                string tag = RotationLabel;
 
                 SizeF size = g.MeasureString(tag, Theme.Bold);
                 var box = new Rectangle(4, 4, (int)size.Width + 10, (int)size.Height + 4);
