@@ -21,12 +21,20 @@ namespace Mw3AdminPanel.Ui
             set { _selected = value; Invalidate(); }
         }
 
+        /// <summary>
+        /// Separador entre modos dentro de RotationLabel. Publico para que
+        /// PlayTab arme la etiqueta con el mismo separador que usa esta clase
+        /// para contar cuantos modos trae, si hay que acortarla.
+        /// </summary>
+        public const string ModeSeparator = "  ·  ";
+
         string _rotationLabel;
 
         /// <summary>
         /// Etiqueta ya formada con todos los modos con los que este mapa esta
-        /// en la rotacion ("FFA · JUG x2"), o null si no esta en ninguno.
-        /// PlayTab la calcula: la tarjeta solo la pinta.
+        /// en la rotacion ("FFA · JUG x2"), separados por ModeSeparator, o
+        /// null si no esta en ninguno. PlayTab la calcula: la tarjeta solo la
+        /// pinta (y la acorta si no cabe).
         /// </summary>
         public string RotationLabel
         {
@@ -116,8 +124,25 @@ namespace Mw3AdminPanel.Ui
             if (_selected && !string.IsNullOrEmpty(RotationLabel))
             {
                 string tag = RotationLabel;
-
                 SizeF size = g.MeasureString(tag, Theme.Bold);
+
+                // Con varios modos a la vez el texto entero puede no caber en
+                // el ancho de la tarjeta. Si no cabe, se acorta a "N modos":
+                // sigue diciendo que hay mas de uno aunque no entren los
+                // nombres. Con un solo modo no hay nada que acortar.
+                //
+                // La caja se pinta con box.X = 4 y box.Width = size.Width+10;
+                // para que su borde derecho no pase de Width-4 (el mismo
+                // margen que el izquierdo), el texto tiene que caber en
+                // Width - 18.
+                int usableWidth = Width - 18;
+                string[] modes = tag.Split(new string[] { ModeSeparator }, StringSplitOptions.None);
+                if (modes.Length > 1 && size.Width > usableWidth)
+                {
+                    tag = modes.Length + " modos";
+                    size = g.MeasureString(tag, Theme.Bold);
+                }
+
                 var box = new Rectangle(4, 4, (int)size.Width + 10, (int)size.Height + 4);
 
                 using (var bg = new SolidBrush(Color.FromArgb(220, 18, 19, 22)))

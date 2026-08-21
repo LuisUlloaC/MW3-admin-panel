@@ -217,7 +217,10 @@ namespace Mw3AdminPanel.Ui
             // pestana Rotacion.
             var randomMap = new MapInfo();
             randomMap.Id = "*";
-            randomMap.DisplayName = "Aleatorio (cualquier mapa)";
+            // Mismo texto que usa el resumen de rotacion (RotationOneLiner)
+            // para una entrada "*": una sola forma de llamar a esto en toda
+            // la interfaz.
+            randomMap.DisplayName = "RANDOM";
             var randomTile = new MapTile(randomMap);
             randomTile.Toggled += OnMapToggled;
             _tiles.Add(randomTile);
@@ -449,7 +452,7 @@ namespace Mw3AdminPanel.Ui
                 if (counts[i] > 1) tag += " x" + counts[i];
                 parts.Add(tag);
             }
-            return string.Join("  ·  ", parts.ToArray());
+            return string.Join(MapTile.ModeSeparator, parts.ToArray());
         }
 
         void UpdateSummary()
@@ -485,8 +488,21 @@ namespace Mw3AdminPanel.Ui
             foreach (DsplEntry e in p.Rotation)
             {
                 if (shown == 6) { parts.Add("y " + (p.Rotation.Count - 6) + " mas"); break; }
-                MapInfo m = _state.Game.FindMap(e.Map);
-                string mapName = m != null ? m.DisplayName : e.Map;
+
+                string mapName;
+                if (e.IsAnyMap)
+                {
+                    // El mismo texto que lleva la tarjeta RANDOM, para que el
+                    // usuario reconozca lo que ve en la rejilla al leer este
+                    // resumen. FindMap("*") daria null: "*" no es un mapa
+                    // instalado, es el comodin de PlayTab.
+                    mapName = "RANDOM";
+                }
+                else
+                {
+                    MapInfo m = _state.Game.FindMap(e.Map);
+                    mapName = m != null ? m.DisplayName : e.Map;
+                }
                 string mode = MapTile.ShortRecipe(e.Recipe);
                 parts.Add((shown + 1) + ". " + mapName + " " + mode + " x" + e.Weight);
                 shown++;
