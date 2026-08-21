@@ -114,6 +114,68 @@ namespace Mw3AdminPanel.Tests
                 T.Eq(2, p.RemoveMap("MP_Dome"), "y tambien borra");
             });
 
+            T.Run("ContainsMap(mapa, receta) distingue el mismo mapa con dos recetas", () =>
+            {
+                Profile p = Mixta();
+                T.True(p.ContainsMap("mp_dome", "TDM_default"), "mp_dome esta con TDM");
+                T.True(p.ContainsMap("mp_dome", "SD_default"), "mp_dome tambien esta con SD");
+                T.False(p.ContainsMap("mp_dome", "FFA_default"), "mp_dome no esta con FFA");
+                T.False(p.ContainsMap("mp_paris", "TDM_default"), "mp_paris no esta con ninguna receta");
+            });
+
+            T.Run("RemoveMap(mapa, receta) quita solo las de esa receta y deja las otras", () =>
+            {
+                Profile p = Mixta();
+                p.RemoveMap("mp_dome", "TDM_default");
+
+                T.False(p.ContainsMap("mp_dome", "TDM_default"), "la de TDM ya no esta");
+                T.True(p.ContainsMap("mp_dome", "SD_default"), "la de SD sigue");
+                T.Eq(3, p.Rotation.Count, "solo quito una entrada");
+            });
+
+            T.Run("RemoveMap(mapa, receta) de algo que no esta no hace nada", () =>
+            {
+                Profile p = Mixta();
+                p.RemoveMap("mp_dome", "FFA_default");
+                T.Eq(4, p.Rotation.Count, "la rotacion sigue entera");
+
+                p.RemoveMap("mp_paris", "TDM_default");
+                T.Eq(4, p.Rotation.Count, "sigue entera, el mapa ni siquiera existia");
+            });
+
+            T.Run("caso del usuario: marcar el mismo mapa en dos modos no borra el anterior", () =>
+            {
+                var p = new Profile();
+                p.AddMap("mp_dome", "FFA_default");
+                p.AddMap("mp_dome", "JUG_default");
+
+                T.True(p.ContainsMap("mp_dome", "FFA_default"), "sigue el de FFA");
+                T.True(p.ContainsMap("mp_dome", "JUG_default"), "y esta el de JUG");
+                T.Eq(2, p.CountOfMap("mp_dome"), "dos entradas para mp_dome");
+
+                p.RemoveMap("mp_dome", "FFA_default");
+
+                T.False(p.ContainsMap("mp_dome", "FFA_default"), "el de FFA ya no esta");
+                T.True(p.ContainsMap("mp_dome", "JUG_default"), "el de JUG sigue intacto");
+                T.Eq(1, p.CountOfMap("mp_dome"), "solo queda una entrada");
+            });
+
+            T.Run("\"*\" se comporta como un mapa mas en ContainsMap/AddMap/RemoveMap por receta", () =>
+            {
+                var p = new Profile();
+                p.AddMap("*", "TDEF_default");
+                p.AddMap("*", "CTF_default");
+
+                T.True(p.ContainsMap("*", "TDEF_default"), "el comodin esta con TDEF");
+                T.True(p.ContainsMap("*", "CTF_default"), "y con CTF");
+                T.Eq(2, p.CountOfMap("*"), "dos entradas para el comodin");
+
+                p.RemoveMap("*", "TDEF_default");
+
+                T.False(p.ContainsMap("*", "TDEF_default"), "el de TDEF ya no esta");
+                T.True(p.ContainsMap("*", "CTF_default"), "el de CTF sigue");
+            });
+
             T.Section("Rotacion -- la mixta sobrevive al arranque");
 
             T.Run("una rotacion de dos modos con pesos llega entera al .dspl", () =>

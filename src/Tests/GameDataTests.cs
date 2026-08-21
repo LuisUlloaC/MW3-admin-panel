@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using Mw3AdminPanel.Core;
 
@@ -5,6 +6,15 @@ namespace Mw3AdminPanel.Tests
 {
     public static class GameDataTests
     {
+        static ModeInfo Mode(string recipe, string gameType, string displayName)
+        {
+            var m = new ModeInfo();
+            m.Recipe = recipe;
+            m.GameType = gameType;
+            m.DisplayName = displayName;
+            return m;
+        }
+
         /// <summary>
         /// Instalacion sintetica en la carpeta temporal: copia solo dos recetas
         /// reales y crea unos .ff vacios. Asi las pruebas de escritura nunca
@@ -98,8 +108,63 @@ namespace Mw3AdminPanel.Tests
             {
                 TestPaths.RequireGame();
                 GameData g = GameData.Load(TestPaths.GameRoot);
-                T.Eq("Todos contra todos", g.FindMode("FFA_default").DisplayName, "FFA_default");
+                // FFA_default e iSniper_default comparten gametype "dm" y los
+                // dos terminan en "_default", asi que chocan y los dos quedan
+                // desambiguados por receta; FFA_sniper ya llevaba su propio
+                // nombre y no cambia.
+                T.Eq("Todos contra todos (FFA_default)", g.FindMode("FFA_default").DisplayName, "FFA_default");
+                T.Eq("Todos contra todos (iSniper_default)", g.FindMode("iSniper_default").DisplayName, "iSniper_default");
                 T.Eq("Todos contra todos (FFA_sniper)", g.FindMode("FFA_sniper").DisplayName, "FFA_sniper");
+            });
+
+            T.Section("GameData -- desambiguacion de nombres de modo (pura, sin disco)");
+
+            T.Run("dos modos que chocan se desambiguan los dos por receta", () =>
+            {
+                var modes = new List<ModeInfo>
+                {
+                    Mode("FFA_default", "dm", "Todos contra todos"),
+                    Mode("iSniper_default", "dm", "Todos contra todos"),
+                    Mode("TDM_default", "war", "Duelo por equipos"),
+                };
+
+                GameData.DisambiguateModeNames(modes);
+
+                T.Eq("Todos contra todos (FFA_default)", modes[0].DisplayName, "el primero de la colision");
+                T.Eq("Todos contra todos (iSniper_default)", modes[1].DisplayName, "el segundo de la colision");
+                T.Eq("Duelo por equipos", modes[2].DisplayName, "el que no choca con nadie se queda igual");
+            });
+
+            T.Run("tres modos que chocan se desambiguan los tres", () =>
+            {
+                var modes = new List<ModeInfo>
+                {
+                    Mode("FFA_default", "dm", "Todos contra todos"),
+                    Mode("iSniper_default", "dm", "Todos contra todos"),
+                    Mode("dm_default", "dm", "Todos contra todos"),
+                };
+
+                GameData.DisambiguateModeNames(modes);
+
+                T.Eq("Todos contra todos (FFA_default)", modes[0].DisplayName, "primero");
+                T.Eq("Todos contra todos (iSniper_default)", modes[1].DisplayName, "segundo");
+                T.Eq("Todos contra todos (dm_default)", modes[2].DisplayName, "tercero");
+            });
+
+            T.Run("un modo que no choca con nadie no se toca", () =>
+            {
+                var modes = new List<ModeInfo>
+                {
+                    Mode("TDM_default", "war", "Duelo por equipos"),
+                    Mode("SD_default", "sd", "Buscar y destruir"),
+                    Mode("FFA_sniper", "dm", "Todos contra todos (FFA_sniper)"),
+                };
+
+                GameData.DisambiguateModeNames(modes);
+
+                T.Eq("Duelo por equipos", modes[0].DisplayName, "sin colision, igual");
+                T.Eq("Buscar y destruir", modes[1].DisplayName, "sin colision, igual");
+                T.Eq("Todos contra todos (FFA_sniper)", modes[2].DisplayName, "ya tenia su propio nombre");
             });
 
             T.Run("rechaza una carpeta que no es MW3", () =>
