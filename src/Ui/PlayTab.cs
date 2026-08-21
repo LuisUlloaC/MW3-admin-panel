@@ -211,6 +211,21 @@ namespace Mw3AdminPanel.Ui
             _mapFlow.BackColor = Theme.Bg;
             _mapFlow.Padding = new Padding(0, 4, 0, 0);
 
+            // La tarjeta RANDOM representa el comodin "*" del formato .dspl
+            // (cualquier mapa). Se crea aqui, no en GameData.Maps: no es un
+            // mapa instalado de verdad y meterlo alli romperia FindMap y la
+            // pestana Rotacion.
+            var randomMap = new MapInfo();
+            randomMap.Id = "*";
+            // Mismo texto que usa el resumen de rotacion (RotationOneLiner)
+            // para una entrada "*": una sola forma de llamar a esto en toda
+            // la interfaz.
+            randomMap.DisplayName = "RANDOM";
+            var randomTile = new MapTile(randomMap);
+            randomTile.Toggled += OnMapToggled;
+            _tiles.Add(randomTile);
+            _mapFlow.Controls.Add(randomTile);
+
             foreach (MapInfo m in _state.Game.Maps)
             {
                 var tile = new MapTile(m);
@@ -336,38 +351,46 @@ namespace Mw3AdminPanel.Ui
             return numeric;
         }
 
+        /// <summary>
+        /// El clic actua solo sobre el modo activo: si el mapa ya esta con ese
+        /// modo lo quita, si no lo pone. Las entradas de otros modos del mismo
+        /// mapa no se tocan nunca, asi que marcar en un modo distinto ya no
+        /// borra lo montado en otro (era el fallo reportado). Consecuencia
+        /// asumida: pulsar una tarjeta marcada puede dejarla marcada, si sigue
+        /// en otro modo.
+        /// </summary>
         void OnMapToggled(MapTile tile)
         {
             if (_loading) return;
+            if (_mode == null) return;
 
             Profile p = _state.Current;
-            if (tile.Selected)
-            {
-                if (_mode == null) { tile.Selected = false; return; }
-                p.AddMap(tile.Map.Id, _mode.Recipe);
-            }
+            if (p.ContainsMap(tile.Map.Id, _mode.Recipe))
+                p.RemoveMap(tile.Map.Id, _mode.Recipe);
             else
-            {
-                p.RemoveMap(tile.Map.Id);
-            }
+                p.AddMap(tile.Map.Id, _mode.Recipe);
 
             RefreshTiles();
             UpdateSummary();
             RaiseProfileChangedQuietly();
         }
 
+        /// <summary>
+        /// "Todos"/"Ninguno" tambien actuan solo sobre el modo activo, como el
+        /// clic en una tarjeta. Nunca tocan la tarjeta RANDOM ('*'), para no
+        /// llenar la rotacion de comodines sin querer: para vaciar la rotacion
+        /// entera esta el boton "Vaciar" de la pestana Rotacion.
+        /// </summary>
         void SetAllMaps(bool on)
         {
             if (_mode == null) return;
             Profile p = _state.Current;
 
-            if (on)
+            foreach (MapTile t in _tiles)
             {
-                foreach (MapTile t in _tiles) p.AddMap(t.Map.Id, _mode.Recipe);
-            }
-            else
-            {
-                foreach (MapTile t in _tiles) p.RemoveMap(t.Map.Id);
+                if (t.Map.Id == "*") continue;
+                if (on) p.AddMap(t.Map.Id, _mode.Recipe);
+                else p.RemoveMap(t.Map.Id, _mode.Recipe);
             }
 
             RefreshTiles();
@@ -397,11 +420,39 @@ namespace Mw3AdminPanel.Ui
             foreach (MapTile t in _tiles)
             {
                 t.Selected = p.ContainsMap(t.Map.Id);
-                t.RotationRecipe = p.RecipeOfMap(t.Map.Id);
-                t.RotationCount = p.CountOfMap(t.Map.Id);
+                t.RotationLabel = BuildModeLabel(p, t.Map.Id);
             }
 
             _loading = was;
+        }
+
+        /// <summary>
+        /// "FFA · JUG x2": todos los modos con los que este mapa esta en la
+        /// rotacion, con "xN" cuando una receta se repite. Vacio si el mapa no
+        /// esta en la rotacion con ningun modo.
+        /// </summary>
+        static string BuildModeLabel(Profile p, string map)
+        {
+            var recipes = new List<string>();
+            var counts = new List<int>();
+
+            foreach (DsplEntry e in p.Rotation)
+            {
+                if (!string.Equals(e.Map, map, StringComparison.OrdinalIgnoreCase)) continue;
+
+                int idx = recipes.FindIndex(r => string.Equals(r, e.Recipe, StringComparison.OrdinalIgnoreCase));
+                if (idx >= 0) counts[idx]++;
+                else { recipes.Add(e.Recipe); counts.Add(1); }
+            }
+
+            var parts = new List<string>();
+            for (int i = 0; i < recipes.Count; i++)
+            {
+                string tag = MapTile.ShortRecipe(recipes[i]);
+                if (counts[i] > 1) tag += " x" + counts[i];
+                parts.Add(tag);
+            }
+            return string.Join(MapTile.ModeSeparator, parts.ToArray());
         }
 
         void UpdateSummary()
@@ -437,8 +488,21 @@ namespace Mw3AdminPanel.Ui
             foreach (DsplEntry e in p.Rotation)
             {
                 if (shown == 6) { parts.Add("y " + (p.Rotation.Count - 6) + " mas"); break; }
-                MapInfo m = _state.Game.FindMap(e.Map);
-                string mapName = m != null ? m.DisplayName : e.Map;
+
+                string mapName;
+                if (e.IsAnyMap)
+                {
+                    // El mismo texto que lleva la tarjeta RANDOM, para que el
+                    // usuario reconozca lo que ve en la rejilla al leer este
+                    // resumen. FindMap("*") daria null: "*" no es un mapa
+                    // instalado, es el comodin de PlayTab.
+                    mapName = "RANDOM";
+                }
+                else
+                {
+                    MapInfo m = _state.Game.FindMap(e.Map);
+                    mapName = m != null ? m.DisplayName : e.Map;
+                }
                 string mode = MapTile.ShortRecipe(e.Recipe);
                 parts.Add((shown + 1) + ". " + mapName + " " + mode + " x" + e.Weight);
                 shown++;

@@ -99,6 +99,18 @@ namespace Mw3AdminPanel.Core
             return CountOfMap(map) > 0;
         }
 
+        /// <summary>Si ese mapa esta en la rotacion con esa receta exacta.</summary>
+        public bool ContainsMap(string map, string recipe)
+        {
+            foreach (DsplEntry e in Rotation)
+            {
+                if (string.Equals(e.Map, map, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(e.Recipe, recipe, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
         public int CountOfMap(string map)
         {
             int n = 0;
@@ -144,6 +156,20 @@ namespace Mw3AdminPanel.Core
                 removed++;
             }
             return removed;
+        }
+
+        /// <summary>
+        /// Quita solo las entradas de ese mapa con esa receta exacta; las de
+        /// otras recetas del mismo mapa no se tocan.
+        /// </summary>
+        public void RemoveMap(string map, string recipe)
+        {
+            for (int i = Rotation.Count - 1; i >= 0; i--)
+            {
+                if (string.Equals(Rotation[i].Map, map, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(Rotation[i].Recipe, recipe, StringComparison.OrdinalIgnoreCase))
+                    Rotation.RemoveAt(i);
+            }
         }
 
         /// <summary>Pone la misma receta a todas las entradas, sin tocar orden ni pesos.</summary>

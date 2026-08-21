@@ -163,6 +163,12 @@ namespace Mw3AdminPanel.Core
                 Modes.Add(mode);
             }
 
+            // Dos recetas "_default" pueden compartir gametype (FFA_default e
+            // iSniper_default son las dos "dm"): la primera pasada les da el
+            // mismo nombre limpio y quedan indistinguibles en la lista. Se
+            // desambigua en una segunda pasada, sobre la lista ya completa.
+            DisambiguateModeNames(Modes);
+
             Modes.Sort((a, b) => string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase));
         }
 
@@ -180,6 +186,38 @@ namespace Mw3AdminPanel.Core
                 return baseName;
 
             return baseName + " (" + recipe + ")";
+        }
+
+        /// <summary>
+        /// Cuando dos o mas modos terminan con el mismo nombre visible, se les
+        /// anade su receta entre parentesis a TODOS los que empatan (no solo a
+        /// los que ya la llevaban). Puro: no toca disco, solo lee/escribe
+        /// DisplayName, asi que se puede probar sin instalacion del juego.
+        /// </summary>
+        internal static void DisambiguateModeNames(List<ModeInfo> modes)
+        {
+            var groups = new Dictionary<string, List<ModeInfo>>(StringComparer.Ordinal);
+            foreach (ModeInfo m in modes)
+            {
+                List<ModeInfo> group;
+                if (!groups.TryGetValue(m.DisplayName, out group))
+                {
+                    group = new List<ModeInfo>();
+                    groups[m.DisplayName] = group;
+                }
+                group.Add(m);
+            }
+
+            foreach (List<ModeInfo> group in groups.Values)
+            {
+                if (group.Count < 2) continue;
+                foreach (ModeInfo m in group)
+                {
+                    string baseName;
+                    if (!GameTypeNames.TryGetValue(m.GameType, out baseName)) baseName = m.GameType;
+                    m.DisplayName = baseName + " (" + m.Recipe + ")";
+                }
+            }
         }
 
         public ModeInfo FindMode(string recipe)

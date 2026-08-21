@@ -21,21 +21,25 @@ namespace Mw3AdminPanel.Ui
             set { _selected = value; Invalidate(); }
         }
 
-        string _rotationRecipe;
-        int _rotationCount;
+        /// <summary>
+        /// Separador entre modos dentro de RotationLabel. Publico para que
+        /// PlayTab arme la etiqueta con el mismo separador que usa esta clase
+        /// para contar cuantos modos trae, si hay que acortarla.
+        /// </summary>
+        public const string ModeSeparator = "  ·  ";
 
-        /// <summary>Receta con la que este mapa esta en la rotacion, o null.</summary>
-        public string RotationRecipe
-        {
-            get { return _rotationRecipe; }
-            set { if (_rotationRecipe != value) { _rotationRecipe = value; Invalidate(); } }
-        }
+        string _rotationLabel;
 
-        /// <summary>Cuantas veces aparece en la rotacion.</summary>
-        public int RotationCount
+        /// <summary>
+        /// Etiqueta ya formada con todos los modos con los que este mapa esta
+        /// en la rotacion ("FFA · JUG x2"), separados por ModeSeparator, o
+        /// null si no esta en ninguno. PlayTab la calcula: la tarjeta solo la
+        /// pinta (y la acorta si no cabe).
+        /// </summary>
+        public string RotationLabel
         {
-            get { return _rotationCount; }
-            set { if (_rotationCount != value) { _rotationCount = value; Invalidate(); } }
+            get { return _rotationLabel; }
+            set { if (_rotationLabel != value) { _rotationLabel = value; Invalidate(); } }
         }
 
         public MapTile(MapInfo map)
@@ -58,7 +62,11 @@ namespace Mw3AdminPanel.Ui
             MouseLeave += (s, e) => { _hover = false; Invalidate(); };
             Click += (s, e) =>
             {
-                Selected = !Selected;
+                // Ya no es un interruptor: la tarjeta solo avisa del clic.
+                // PlayTab decide que hacer con el modo activo y repinta con
+                // RefreshTiles; por eso pulsar una tarjeta ya marcada puede
+                // dejarla marcada, si el mapa sigue en la rotacion con otro
+                // modo.
                 Action<MapTile> h = Toggled;
                 if (h != null) h(this);
             };
@@ -111,14 +119,30 @@ namespace Mw3AdminPanel.Ui
             using (var fg = new SolidBrush(_selected ? Color.FromArgb(24, 20, 10) : Theme.Fg))
                 g.DrawString(Map.DisplayName, _selected ? Theme.Bold : Theme.Base, fg, strip, nameFmt);
 
-            // Etiqueta con el modo REAL de la entrada, no con el modo activo de
-            // la pestana: asi una rotacion mixta se lee de un vistazo.
-            if (_selected && !string.IsNullOrEmpty(RotationRecipe))
+            // Etiqueta con los modos REALES de la entrada, no con el modo activo
+            // de la pestana: asi una rotacion mixta se lee de un vistazo.
+            if (_selected && !string.IsNullOrEmpty(RotationLabel))
             {
-                string tag = ShortRecipe(RotationRecipe);
-                if (RotationCount > 1) tag += " x" + RotationCount;
-
+                string tag = RotationLabel;
                 SizeF size = g.MeasureString(tag, Theme.Bold);
+
+                // Con varios modos a la vez el texto entero puede no caber en
+                // el ancho de la tarjeta. Si no cabe, se acorta a "N modos":
+                // sigue diciendo que hay mas de uno aunque no entren los
+                // nombres. Con un solo modo no hay nada que acortar.
+                //
+                // La caja se pinta con box.X = 4 y box.Width = size.Width+10;
+                // para que su borde derecho no pase de Width-4 (el mismo
+                // margen que el izquierdo), el texto tiene que caber en
+                // Width - 18.
+                int usableWidth = Width - 18;
+                string[] modes = tag.Split(new string[] { ModeSeparator }, StringSplitOptions.None);
+                if (modes.Length > 1 && size.Width > usableWidth)
+                {
+                    tag = modes.Length + " modos";
+                    size = g.MeasureString(tag, Theme.Bold);
+                }
+
                 var box = new Rectangle(4, 4, (int)size.Width + 10, (int)size.Height + 4);
 
                 using (var bg = new SolidBrush(Color.FromArgb(220, 18, 19, 22)))
